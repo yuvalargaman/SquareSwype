@@ -56,6 +56,7 @@ import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material.icons.filled.ViewSidebar
 import androidx.compose.material.icons.outlined.PushPin
@@ -171,6 +172,7 @@ fun ClearFlowKeyboardRoot(
     onVoiceCommitText: (String) -> Unit,
     onVoiceEnter: () -> Unit,
     onOpenAppSettings: () -> Unit,
+    onOpenKeyboardSettings: () -> Unit = onOpenAppSettings,
     modifier: Modifier = Modifier
 ) {
     val resolvedThemeId = uiState.settings.resolveTheme(isSystemInDarkTheme())
@@ -235,6 +237,7 @@ fun ClearFlowKeyboardRoot(
                         onCopy = onCopy,
                         onCut = onCut,
                         onPasteDirect = onPasteDirect,
+                        onOpenSettings = onOpenKeyboardSettings,
                         onToggleCursor = {
                             val next = if (uiState.panelMode == KeyboardPanelMode.CURSOR) {
                                 KeyboardPanelMode.KEYBOARD
@@ -436,19 +439,38 @@ private fun KeyboardTopToolbar(
     onCopy: () -> Unit,
     onCut: () -> Unit,
     onPasteDirect: () -> Unit,
+    onOpenSettings: () -> Unit,
     onToggleCursor: () -> Unit,
     onToggleOneHanded: () -> Unit,
     onToggleClipboard: () -> Unit,
     onToggleVoice: () -> Unit
 ) {
+    val actionBtnSize = if (isOneHandedActive) 29.dp else 32.dp
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(TOOLBAR_HEIGHT)
             .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
+        // Quick Settings shortcut on far left (always 1 tap away)
+        Box(
+            modifier = Modifier
+                .size(actionBtnSize)
+                .clip(RoundedCornerShape(9.dp))
+                .background(palette.funcKeySurface)
+                .clickable(onClick = onOpenSettings),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.Settings,
+                contentDescription = "Keyboard Settings",
+                modifier = Modifier.size(16.dp),
+                tint = palette.funcKeyText
+            )
+        }
+
         // Main strip: Candidates, +Add word, Undo delete, brief status, or quick Copy/Cut/Paste
         Row(
             modifier = Modifier
@@ -620,7 +642,6 @@ private fun KeyboardTopToolbar(
 
         // Cursor Arrow Navigation Panel toggle
         val cursorActive = uiState.panelMode == KeyboardPanelMode.CURSOR
-        val actionBtnSize = if (isOneHandedActive) 30.dp else 33.dp
         Box(
             modifier = Modifier
                 .size(actionBtnSize)

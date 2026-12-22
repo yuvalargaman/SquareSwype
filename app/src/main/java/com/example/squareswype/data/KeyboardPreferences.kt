@@ -25,6 +25,7 @@ data class KeyboardSettings(
     val showSwipeTrail: Boolean = true,
     val autoSofitEnabled: Boolean = true,
     val autoSpaceAfterSwipe: Boolean = true,
+    val multiTapSpacePunctuation: Boolean = true,
     val clipboardHistoryEnabled: Boolean = true,
     val swipeBackspaceDeleteEnabled: Boolean = true,
     val holdBackspaceDeleteWords: Boolean = false,
@@ -107,6 +108,11 @@ class KeyboardPreferences(context: Context) {
     fun setAutoSpaceAfterSwipe(enabled: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_SPACE, enabled).apply()
         _settings.value = _settings.value.copy(autoSpaceAfterSwipe = enabled)
+    }
+
+    fun setMultiTapSpacePunctuation(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_MULTI_TAP_SPACE_PUNCT, enabled).apply()
+        _settings.value = _settings.value.copy(multiTapSpacePunctuation = enabled)
     }
 
     fun setClipboardHistoryEnabled(enabled: Boolean) {
@@ -215,6 +221,7 @@ class KeyboardPreferences(context: Context) {
             showSwipeTrail = prefs.getBoolean(KEY_SWIPE_TRAIL, true),
             autoSofitEnabled = prefs.getBoolean(KEY_AUTO_SOFIT, true),
             autoSpaceAfterSwipe = prefs.getBoolean(KEY_AUTO_SPACE, true),
+            multiTapSpacePunctuation = prefs.getBoolean(KEY_MULTI_TAP_SPACE_PUNCT, true),
             clipboardHistoryEnabled = prefs.getBoolean(KEY_CLIPBOARD_HISTORY, true),
             swipeBackspaceDeleteEnabled = prefs.getBoolean(KEY_SWIPE_BKSP_DELETE, true),
             holdBackspaceDeleteWords = prefs.getBoolean(KEY_HOLD_BKSP_WORDS, false),
@@ -246,6 +253,7 @@ class KeyboardPreferences(context: Context) {
         private const val KEY_SWIPE_TRAIL = "show_swipe_trail"
         private const val KEY_AUTO_SOFIT = "auto_sofit_enabled"
         private const val KEY_AUTO_SPACE = "auto_space_after_swipe"
+        private const val KEY_MULTI_TAP_SPACE_PUNCT = "multi_tap_space_punctuation"
         private const val KEY_CLIPBOARD_HISTORY = "clipboard_history_enabled"
         private const val KEY_SWIPE_BKSP_DELETE = "swipe_backspace_delete_enabled"
         private const val KEY_HOLD_BKSP_WORDS = "hold_backspace_delete_words"

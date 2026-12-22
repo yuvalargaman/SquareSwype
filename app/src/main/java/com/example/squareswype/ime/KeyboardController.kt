@@ -183,7 +183,10 @@ class KeyboardController(
 
     private var composingWord = StringBuilder()
     private var lastCommittedSwipeWord: String? = null
+    private var trailingAutoSpacePending = false
     private var lastShiftTapTime = 0L
+    private var lastSpaceTapTime = 0L
+    private var spaceTapCount = 0
     private var autoSwitchedToNumpad = false
     private val activeBackspaceDeletedSegments = ArrayDeque<String>()
 
@@ -416,6 +419,11 @@ class KeyboardController(
         _uiState.value = _uiState.value.copy(settings = preferences.settings.value)
     }
 
+    fun setMultiTapSpacePunctuation(enabled: Boolean) {
+        preferences.setMultiTapSpacePunctuation(enabled)
+        _uiState.value = _uiState.value.copy(settings = preferences.settings.value)
+    }
+
     fun onContextSuggestionTapped(chip: String) {
         triggerHaptic()
         commitComposingBuffer(applySofit = false)
@@ -428,6 +436,8 @@ class KeyboardController(
             target.commitText(insertText)
         }
         lastCommittedSwipeWord = null
+        trailingAutoSpacePending = false
+        spaceTapCount = 0
         _uiState.value = _uiState.value.copy(
             candidates = emptyList(),
             addableWord = null,
@@ -442,6 +452,8 @@ class KeyboardController(
     fun beginSpacebarCursorScrub() {
         commitComposingBuffer(applySofit = false)
         lastCommittedSwipeWord = null
+        trailingAutoSpacePending = false
+        spaceTapCount = 0
         _uiState.value = _uiState.value.copy(
             isSpacebarScrubbing = true,
             candidates = emptyList(),
@@ -474,6 +486,8 @@ class KeyboardController(
         triggerHaptic()
         commitComposingBuffer(applySofit = false)
         lastCommittedSwipeWord = null
+        trailingAutoSpacePending = false
+        spaceTapCount = 0
         target.moveCursor(direction, extendSelection = _uiState.value.cursorSelectMode)
         refreshInlineContext()
         updateAutoCapitalization()
@@ -559,17 +573,21 @@ class KeyboardController(
         }
         val bestWord = formattedCandidates.first()
 
-        // Insert a smart leading space if text immediately before cursor is a word character
+        // Insert smart leading & trailing spaces around swiped words
         // (suppressed in Email/URL mode so domains & handles stay contiguous)
         val isStructuredInput = state.activeInputContext == InputFieldContext.EMAIL ||
             state.activeInputContext == InputFieldContext.URL
-        val prefixSpace = if (state.settings.autoSpaceAfterSwipe && !isStructuredInput) {
+        val shouldAutoSpace = state.settings.autoSpaceAfterSwipe && !isStructuredInput
+        val prefixSpace = if (shouldAutoSpace) {
             val before = target.textBeforeCursor(1)
             if (before.isNotEmpty() && !before[0].isWhitespace() && before[0] !in "([{\"'@/.-_") " " else ""
         } else ""
+        val suffixSpace = if (shouldAutoSpace) " " else ""
 
-        target.commitText(prefixSpace + bestWord)
+        target.commitText(prefixSpace + bestWord + suffixSpace)
         lastCommittedSwipeWord = bestWord
+        trailingAutoSpacePending = shouldAutoSpace
+        spaceTapCount = 0
         dictionary.learnLocalWord(state.language, bestWord.lowercase())
 
         val nextShift = if (state.shiftState == ShiftState.ONCE) ShiftState.OFF else state.shiftState
@@ -609,30 +627,53 @@ class KeyboardController(
     fun onCandidateTapped(word: String) {
         triggerHaptic()
         val state = _uiState.value
+        val isStructuredInput = state.activeInputContext == InputFieldContext.EMAIL ||
+            state.activeInputContext == InputFieldContext.URL
+        val shouldAutoSpace = state.settings.autoSpaceAfterSwipe && !isStructuredInput
+        spaceTapCount = 0
+
         if (composingWord.isNotEmpty()) {
             target.setComposingText(word)
             target.finishComposingText()
-            target.commitText(" ")
+            if (shouldAutoSpace) {
+                target.commitText(" ")
+            }
             composingWord.clear()
+            lastCommittedSwipeWord = word
+            trailingAutoSpacePending = shouldAutoSpace
             dictionary.learnLocalWord(state.language, word)
             _uiState.value = state.copy(candidates = emptyList(), addableWord = null)
+            refreshInlineContext()
             return
         }
 
         val previous = lastCommittedSwipeWord
         if (!previous.isNullOrEmpty()) {
             val before = target.textBeforeCursor(previous.length + 1)
-            val hadTrailingSpace = before.endsWith(" ")
-            val charsToDelete = previous.length + if (hadTrailingSpace) 1 else 0
-            target.deleteSurrounding(charsToDelete)
-            val replacement = if (hadTrailingSpace) "$word " else word
+            val hadTrailingSpace = before.endsWith(" ") && before.dropLast(1).endsWith(previous)
+            val matchesWithoutSpace = before.endsWith(previous)
+            if (hadTrailingSpace || matchesWithoutSpace) {
+                val charsToDelete = previous.length + if (hadTrailingSpace) 1 else 0
+                target.deleteSurrounding(charsToDelete)
+            }
+            val appendSpace = shouldAutoSpace || hadTrailingSpace
+            val replacement = if (appendSpace) "$word " else word
             target.commitText(replacement)
             lastCommittedSwipeWord = word
+            trailingAutoSpacePending = appendSpace
             dictionary.learnLocalWord(state.language, word)
         } else {
-            target.commitText("$word ")
+            val prefixSpace = if (shouldAutoSpace) {
+                val before = target.textBeforeCursor(1)
+                if (before.isNotEmpty() && !before[0].isWhitespace() && before[0] !in "([{\"'@/.-_") " " else ""
+            } else ""
+            val suffixSpace = if (shouldAutoSpace) " " else ""
+            target.commitText(prefixSpace + word + suffixSpace)
+            lastCommittedSwipeWord = word
+            trailingAutoSpacePending = shouldAutoSpace
         }
-        _uiState.value = state.copy(candidates = emptyList())
+        _uiState.value = state.copy(candidates = emptyList(), addableWord = null)
+        refreshInlineContext()
     }
 
     // --- Clipboard Actions ---
@@ -812,9 +853,15 @@ class KeyboardController(
     }
 
     fun openAppSettingsForPermission() {
+        openKeyboardSettings()
+    }
+
+    fun openKeyboardSettings() {
+        triggerHaptic()
         try {
             val intent = Intent(context, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_SETTINGS)
             }
             context.startActivity(intent)
         } catch (_: Exception) {
@@ -825,6 +872,8 @@ class KeyboardController(
     // --- Internal Key Mechanics ---
 
     private fun handleCharacterInput(raw: String) {
+        spaceTapCount = 0
+        trailingAutoSpacePending = false
         val state = _uiState.value
         if (state.layer != KeyboardLayer.ALPHA) {
             commitComposingBuffer(applySofit = true)
@@ -869,9 +918,25 @@ class KeyboardController(
     }
 
     private fun handlePunctuationInput(punct: String) {
+        spaceTapCount = 0
+        val state = _uiState.value
+        val isStructuredInput = state.activeInputContext == InputFieldContext.EMAIL ||
+            state.activeInputContext == InputFieldContext.URL
         val isStructuredPunct = punct in listOf("@", "/", ".", "-", "_")
         commitComposingBuffer(applySofit = !isStructuredPunct)
-        target.commitText(punct)
+
+        // Smart punctuation pull-back: if an auto-space was just inserted after a swipe or
+        // prediction ("hello ") and the user taps closing punctuation ("."), pull it before
+        // the space -> "hello. " instead of "hello ."
+        val isPullBackPunct = punct in listOf(".", ",", "!", "?", "؟", "،", ";", ":")
+        if (trailingAutoSpacePending && isPullBackPunct && !isStructuredInput && target.textBeforeCursor(1) == " ") {
+            target.deleteSurrounding(1)
+            target.commitText("$punct ")
+            trailingAutoSpacePending = false
+        } else {
+            trailingAutoSpacePending = false
+            target.commitText(punct)
+        }
         lastCommittedSwipeWord = null
         _uiState.value = _uiState.value.copy(candidates = emptyList(), addableWord = null)
         refreshInlineContext()
@@ -894,7 +959,9 @@ class KeyboardController(
     }
 
     private fun handleBackspace() {
+        spaceTapCount = 0
         if (composingWord.isNotEmpty()) {
+            trailingAutoSpacePending = false
             composingWord.deleteCharAt(composingWord.length - 1)
             if (composingWord.isEmpty()) {
                 target.setComposingText("")
@@ -914,27 +981,90 @@ class KeyboardController(
             return
         }
 
-        // One-tap undo of last swiped word
+        // One-tap undo of last swiped word (including any trailing auto-space)
         val swiped = lastCommittedSwipeWord
         if (!swiped.isNullOrEmpty()) {
-            val before = target.textBeforeCursor(swiped.length)
-            if (before == swiped) {
-                target.deleteSurrounding(swiped.length)
+            val beforeWithSpace = target.textBeforeCursor(swiped.length + 1)
+            if (trailingAutoSpacePending && beforeWithSpace == "$swiped ") {
+                target.deleteSurrounding(swiped.length + 1)
                 lastCommittedSwipeWord = null
+                trailingAutoSpacePending = false
                 _uiState.value = _uiState.value.copy(candidates = emptyList())
                 refreshInlineContext()
+                updateAutoCapitalization()
+                return
+            }
+            if (beforeWithSpace.endsWith(swiped)) {
+                target.deleteSurrounding(swiped.length)
+                lastCommittedSwipeWord = null
+                trailingAutoSpacePending = false
+                _uiState.value = _uiState.value.copy(candidates = emptyList())
+                refreshInlineContext()
+                updateAutoCapitalization()
                 return
             }
         }
         lastCommittedSwipeWord = null
+        trailingAutoSpacePending = false
         target.deleteSurrounding(1)
         refreshInlineContext()
         updateAutoCapitalization()
     }
 
     private fun handleSpace() {
+        val state = _uiState.value
+        val now = System.currentTimeMillis()
+        val isStructuredInput = state.activeInputContext == InputFieldContext.EMAIL ||
+            state.activeInputContext == InputFieldContext.URL
+        val hadComposing = composingWord.isNotEmpty()
         commitComposingBuffer(applySofit = true)
+
+        val multiTapEnabled = state.settings.multiTapSpacePunctuation && !isStructuredInput
+        val withinMultiTapWindow = spaceTapCount > 0 && (now - lastSpaceTapTime) <= MULTI_TAP_SPACE_WINDOW_MS
+
+        if (multiTapEnabled && !hadComposing && withinMultiTapWindow) {
+            val before = target.textBeforeCursor(3)
+            val transition = nextMultiTapSpaceTransition(
+                language = state.language,
+                currentTapCount = spaceTapCount,
+                textBeforeCursor = before
+            )
+            if (transition != null) {
+                target.deleteSurrounding(transition.deleteChars)
+                target.commitText(transition.insertText)
+                spaceTapCount = transition.nextTapCount
+                lastSpaceTapTime = now
+                trailingAutoSpacePending = false
+                lastCommittedSwipeWord = null
+                _uiState.value = _uiState.value.copy(
+                    candidates = emptyList(),
+                    addableWord = null,
+                    statusNotice = transition.notice
+                )
+                refreshInlineContext()
+                updateAutoCapitalization()
+                return
+            }
+        }
+
+        // If an auto-space was just inserted after a swipe/prediction and the user taps Space
+        // once, absorb the duplicate space while priming multi-tap punctuation so a quick
+        // second tap immediately turns "word " into "word. "!
+        if (trailingAutoSpacePending && !hadComposing && !isStructuredInput && target.textBeforeCursor(1) == " ") {
+            trailingAutoSpacePending = false
+            spaceTapCount = 1
+            lastSpaceTapTime = now
+            lastCommittedSwipeWord = null
+            _uiState.value = _uiState.value.copy(candidates = emptyList(), addableWord = null)
+            refreshInlineContext()
+            updateAutoCapitalization()
+            return
+        }
+
+        trailingAutoSpacePending = false
         target.commitText(" ")
+        spaceTapCount = 1
+        lastSpaceTapTime = now
         lastCommittedSwipeWord = null
         _uiState.value = _uiState.value.copy(candidates = emptyList(), addableWord = null)
         refreshInlineContext()
@@ -942,6 +1072,8 @@ class KeyboardController(
     }
 
     private fun handleEnter() {
+        spaceTapCount = 0
+        trailingAutoSpacePending = false
         commitComposingBuffer(applySofit = true)
         target.sendEnterOrAction()
         lastCommittedSwipeWord = null
@@ -1025,7 +1157,67 @@ class KeyboardController(
         }
     }
 
+    data class SpacePunctTransition(
+        val deleteChars: Int,
+        val insertText: String,
+        val nextTapCount: Int,
+        val notice: String
+    )
+
     companion object {
+        const val MULTI_TAP_SPACE_WINDOW_MS = 550L
+
+        /**
+         * Cycles multi-tap spacebar punctuation:
+         * - Tap 2 (after "word "): replaces trailing space with ". "
+         * - Tap 3: cycles ". " -> "? " (or "؟ " in Arabic)
+         * - Tap 4: cycles "? " -> "! "
+         * - Tap 5: cycles "! " -> ", " (or "، " in Arabic)
+         * - Tap 6+: wraps back to ". "
+         */
+        fun nextMultiTapSpaceTransition(
+            language: KeyboardLanguage,
+            currentTapCount: Int,
+            textBeforeCursor: String
+        ): SpacePunctTransition? {
+            if (!textBeforeCursor.endsWith(" ")) return null
+            val cycle = if (language == KeyboardLanguage.ARABIC) {
+                listOf(".", "؟", "!", "،")
+            } else {
+                listOf(".", "?", "!", ",")
+            }
+
+            if (currentTapCount == 1) {
+                if (textBeforeCursor.length < 2) return null
+                val charBeforeSpace = textBeforeCursor[textBeforeCursor.length - 2]
+                // Only insert period after a real word/number/closing bracket character
+                if (!charBeforeSpace.isLetterOrDigit() && charBeforeSpace !in ")]}\"'״׳") {
+                    return null
+                }
+                val p = cycle[0]
+                return SpacePunctTransition(
+                    deleteChars = 1,
+                    insertText = "$p ",
+                    nextTapCount = 2,
+                    notice = "Space ×2 → $p"
+                )
+            }
+
+            // Tap 3+: cycle the previously inserted punctuation mark + space
+            val prevIdx = (currentTapCount - 2).mod(cycle.size)
+            val expectedSuffix = "${cycle[prevIdx]} "
+            if (!textBeforeCursor.endsWith(expectedSuffix)) return null
+
+            val nextIdx = (prevIdx + 1).mod(cycle.size)
+            val nextPunct = cycle[nextIdx]
+            return SpacePunctTransition(
+                deleteChars = expectedSuffix.length,
+                insertText = "$nextPunct ",
+                nextTapCount = currentTapCount + 1,
+                notice = "Space ×${currentTapCount + 1} → $nextPunct"
+            )
+        }
+
         /**
          * Returns the trailing word (plus any trailing spaces immediately after it) to delete
          * in one word-deletion step. Handles English, Hebrew, Arabic, and newlines cleanly.

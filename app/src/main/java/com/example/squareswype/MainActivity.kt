@@ -112,14 +112,33 @@ import com.example.squareswype.voice.LocalWhisperModelSlot
 import com.example.squareswype.voice.OfflineVoiceDiagnostics
 
 class MainActivity : ComponentActivity() {
+    private val requestedTab = mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedTab.value = intent?.getStringExtra(EXTRA_OPEN_TAB)
         enableEdgeToEdge()
         setContent {
             SquareSwypeTheme {
-                SquareSwypeApp()
+                SquareSwypeApp(
+                    requestedTab = requestedTab.value,
+                    onConsumeRequestedTab = { requestedTab.value = null }
+                )
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        intent.getStringExtra(EXTRA_OPEN_TAB)?.let { tab ->
+            requestedTab.value = tab
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_TAB = "open_tab"
+        const val TAB_SETTINGS = "settings"
     }
 }
 
@@ -296,11 +315,20 @@ private class SandboxTextTarget(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SquareSwypeApp() {
+fun SquareSwypeApp(
+    requestedTab: String? = null,
+    onConsumeRequestedTab: () -> Unit = {}
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     var selectedTab by remember { mutableStateOf(AppTab.SETUP) }
+    LaunchedEffect(requestedTab) {
+        if (requestedTab == MainActivity.TAB_SETTINGS) {
+            selectedTab = AppTab.SETTINGS
+            onConsumeRequestedTab()
+        }
+    }
     var sandboxText by remember { mutableStateOf(TextFieldValue("")) }
     var showEmbeddedKeyboard by remember { mutableStateOf(true) }
 
@@ -644,7 +672,8 @@ fun SquareSwypeApp() {
                             onVoiceEnter = {
                                 sandboxController.onKeyTap(KeySpec("enter", "↵", KeyType.ENTER))
                             },
-                            onOpenAppSettings = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+                            onOpenAppSettings = { micLauncher.launch(Manifest.permission.RECORD_AUDIO) },
+                            onOpenKeyboardSettings = { selectedTab = AppTab.SETTINGS }
                         )
                     }
                 }
@@ -702,7 +731,13 @@ fun SquareSwypeApp() {
                         onHapticsChanged = { sandboxController.preferences.setHapticsEnabled(it) },
                         onSwipeTrailChanged = { sandboxController.preferences.setShowSwipeTrail(it) },
                         onAutoSofitChanged = { sandboxController.preferences.setAutoSofitEnabled(it) },
-                        onAutoSpaceChanged = { sandboxController.preferences.setAutoSpaceAfterSwipe(it) },
+                        onAutoSpaceChanged = {
+                            sandboxController.preferences.setAutoSpaceAfterSwipe(it)
+                            sandboxController.onImeShown()
+                        },
+                        onMultiTapSpacePunctuationChanged = { enabled ->
+                            sandboxController.setMultiTapSpacePunctuation(enabled)
+                        },
                         onClipboardHistoryChanged = {
                             sandboxController.preferences.setClipboardHistoryEnabled(it)
                             sandboxController.clipboard.setHistoryEnabled(it)
@@ -1267,6 +1302,7 @@ private fun SettingsAndVoiceScreen(
     onSwipeTrailChanged: (Boolean) -> Unit,
     onAutoSofitChanged: (Boolean) -> Unit,
     onAutoSpaceChanged: (Boolean) -> Unit,
+    onMultiTapSpacePunctuationChanged: (Boolean) -> Unit,
     onClipboardHistoryChanged: (Boolean) -> Unit,
     onSwipeBackspaceDeleteChanged: (Boolean) -> Unit,
     onHoldBackspaceWordsChanged: (Boolean) -> Unit,
@@ -1635,7 +1671,8 @@ private fun SettingsAndVoiceScreen(
                 SettingToggleRow("Haptic key feedback", settings.hapticsEnabled, onHapticsChanged)
                 SettingToggleRow("Glowing swipe trail", settings.showSwipeTrail, onSwipeTrailChanged)
                 SettingToggleRow("Hebrew Smart Auto-Sofit (ך ם ן ף ץ)", settings.autoSofitEnabled, onAutoSofitChanged)
-                SettingToggleRow("Auto-space between swiped words", settings.autoSpaceAfterSwipe, onAutoSpaceChanged)
+                SettingToggleRow("Auto-space after swipe or prediction", settings.autoSpaceAfterSwipe, onAutoSpaceChanged)
+                SettingToggleRow("Multi-tap spacebar for punctuation (. ? ! ,)", settings.multiTapSpacePunctuation, onMultiTapSpacePunctuationChanged)
                 SettingToggleRow("Local offline clipboard history", settings.clipboardHistoryEnabled, onClipboardHistoryChanged)
                 SettingToggleRow("Swipe left on Backspace to delete words", settings.swipeBackspaceDeleteEnabled, onSwipeBackspaceDeleteChanged)
                 SettingToggleRow("Hold Backspace deletes whole words", settings.holdBackspaceDeleteWords, onHoldBackspaceWordsChanged)

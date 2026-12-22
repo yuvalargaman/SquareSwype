@@ -8,6 +8,8 @@ import com.example.squareswype.engine.OfflineDictionary
 import com.example.squareswype.engine.Shark2Decoder
 import com.example.squareswype.engine.TracePoint
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -431,6 +433,74 @@ class ClearFlowAndDecoderTest {
         assertEquals(
             Pair(1, ".com"),
             com.example.squareswype.data.InputContextDetector.computeReplacementForChip("example.", ".com")
+        )
+    }
+
+    @Test
+    fun multiTapSpacebarCyclesPunctuationPerLanguage() {
+        // English / Hebrew: Space x2 -> ". ", x3 -> "? ", x4 -> "! ", x5 -> ", ", x6 -> ". "
+        val tap2 = com.example.squareswype.ime.KeyboardController.nextMultiTapSpaceTransition(
+            language = KeyboardLanguage.ENGLISH,
+            currentTapCount = 1,
+            textBeforeCursor = "hello "
+        )
+        assertNotNull(tap2)
+        assertEquals(1, tap2!!.deleteChars)
+        assertEquals(". ", tap2.insertText)
+        assertEquals(2, tap2.nextTapCount)
+
+        val tap3 = com.example.squareswype.ime.KeyboardController.nextMultiTapSpaceTransition(
+            language = KeyboardLanguage.ENGLISH,
+            currentTapCount = 2,
+            textBeforeCursor = "hello. "
+        )
+        assertNotNull(tap3)
+        assertEquals(2, tap3!!.deleteChars)
+        assertEquals("? ", tap3.insertText)
+
+        val tap4 = com.example.squareswype.ime.KeyboardController.nextMultiTapSpaceTransition(
+            language = KeyboardLanguage.ENGLISH,
+            currentTapCount = 3,
+            textBeforeCursor = "hello? "
+        )
+        assertEquals("! ", tap4!!.insertText)
+
+        val tap5 = com.example.squareswype.ime.KeyboardController.nextMultiTapSpaceTransition(
+            language = KeyboardLanguage.ENGLISH,
+            currentTapCount = 4,
+            textBeforeCursor = "hello! "
+        )
+        assertEquals(", ", tap5!!.insertText)
+
+        val tap6 = com.example.squareswype.ime.KeyboardController.nextMultiTapSpaceTransition(
+            language = KeyboardLanguage.ENGLISH,
+            currentTapCount = 5,
+            textBeforeCursor = "hello, "
+        )
+        assertEquals(". ", tap6!!.insertText)
+
+        // Arabic uses native ؟ and ،
+        val arTap3 = com.example.squareswype.ime.KeyboardController.nextMultiTapSpaceTransition(
+            language = KeyboardLanguage.ARABIC,
+            currentTapCount = 2,
+            textBeforeCursor = "مرحبا. "
+        )
+        assertEquals("؟ ", arTap3!!.insertText)
+
+        val arTap5 = com.example.squareswype.ime.KeyboardController.nextMultiTapSpaceTransition(
+            language = KeyboardLanguage.ARABIC,
+            currentTapCount = 4,
+            textBeforeCursor = "مرحبا! "
+        )
+        assertEquals("، ", arTap5!!.insertText)
+
+        // Does not insert period on empty or whitespace-only text
+        assertNull(
+            com.example.squareswype.ime.KeyboardController.nextMultiTapSpaceTransition(
+                language = KeyboardLanguage.ENGLISH,
+                currentTapCount = 1,
+                textBeforeCursor = "  "
+            )
         )
     }
 

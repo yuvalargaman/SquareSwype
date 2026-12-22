@@ -1,0 +1,5 @@
+SquareSwype v1.0.1:
+- Added 1-tap Settings shortcut (⚙) directly on the keyboard toolbar
+- Added automatic spacing after swiped words & tapped predictions (with smart punctuation pull-back)
+- Added multi-tap spacebar punctuation (. ? ! , and Arabic ؟ ،)
+- Synced Gradle 9.6.0 wrapper JAR and SHA-256 verification checksum for clean F-Droid builds

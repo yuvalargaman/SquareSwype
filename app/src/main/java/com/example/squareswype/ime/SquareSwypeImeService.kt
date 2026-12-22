@@ -125,7 +125,8 @@ class SquareSwypeImeService : InputMethodService(),
                         onVoiceDeleteWord = controller::deleteLastWord,
                         onVoiceCommitText = { text -> currentInputConnection?.commitText(text, 1) },
                         onVoiceEnter = { controller.onKeyTap(com.example.squareswype.data.KeySpec("enter", "↵", com.example.squareswype.data.KeyType.ENTER)) },
-                        onOpenAppSettings = controller::openAppSettingsForPermission
+                        onOpenAppSettings = controller::openAppSettingsForPermission,
+                        onOpenKeyboardSettings = controller::openKeyboardSettings
                     )
                 }
             }
