@@ -97,7 +97,13 @@ class SquareSwypeImeService : InputMethodService(),
                         onLongPressVariant = controller::onLongPressVariant,
                         onSwipeFinished = controller::onSwipeFinished,
                         onCandidateTapped = controller::onCandidateTapped,
+                        onContextSuggestionTapped = controller::onContextSuggestionTapped,
                         onAddWordToDictionary = controller::onAddWordToDictionary,
+                        onBeginSpacebarCursorScrub = controller::beginSpacebarCursorScrub,
+                        onMoveSpacebarCursorStep = controller::moveCursorBySteps,
+                        onFinishSpacebarCursorScrub = controller::finishSpacebarCursorScrub,
+                        onNavigateCursor = controller::navigateCursor,
+                        onToggleCursorSelect = controller::toggleCursorSelectMode,
                         onSelectLanguage = controller::setLanguage,
                         onCycleLanguage = controller::cycleLanguage,
                         onToggleOneHanded = controller::toggleOneHandedMode,
@@ -130,7 +136,21 @@ class SquareSwypeImeService : InputMethodService(),
         super.onStartInputView(editorInfo, restarting)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
         lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-        controller.onImeShown()
+        controller.onImeShown(editorInfo)
+    }
+
+    override fun onUpdateSelection(
+        oldSelStart: Int,
+        oldSelEnd: Int,
+        newSelStart: Int,
+        newSelEnd: Int,
+        candidatesStart: Int,
+        candidatesEnd: Int
+    ) {
+        super.onUpdateSelection(oldSelStart, oldSelEnd, newSelStart, newSelEnd, candidatesStart, candidatesEnd)
+        if (::controller.isInitialized) {
+            controller.onSelectionUpdated()
+        }
     }
 
     override fun onFinishInputView(finishingInput: Boolean) {

@@ -28,6 +28,9 @@ data class KeyboardSettings(
     val clipboardHistoryEnabled: Boolean = true,
     val swipeBackspaceDeleteEnabled: Boolean = true,
     val holdBackspaceDeleteWords: Boolean = false,
+    val detectInputFieldType: Boolean = true,
+    val detectInlineUrlEmail: Boolean = true,
+    val spacebarCursorControlEnabled: Boolean = true,
     val oneHandedMode: OneHandedMode = OneHandedMode.OFF,
     val oneHandedWidthFraction: Float = 0.78f,
     val bottomLiftDp: Int = 0,
@@ -121,6 +124,21 @@ class KeyboardPreferences(context: Context) {
         _settings.value = _settings.value.copy(holdBackspaceDeleteWords = enabled)
     }
 
+    fun setDetectInputFieldType(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DETECT_FIELD_TYPE, enabled).apply()
+        _settings.value = _settings.value.copy(detectInputFieldType = enabled)
+    }
+
+    fun setDetectInlineUrlEmail(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DETECT_INLINE_URL_EMAIL, enabled).apply()
+        _settings.value = _settings.value.copy(detectInlineUrlEmail = enabled)
+    }
+
+    fun setSpacebarCursorControlEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SPACEBAR_CURSOR_CONTROL, enabled).apply()
+        _settings.value = _settings.value.copy(spacebarCursorControlEnabled = enabled)
+    }
+
     fun setOneHandedMode(mode: OneHandedMode) {
         prefs.edit().putString(KEY_ONE_HANDED_MODE, mode.id).apply()
         if (mode != OneHandedMode.OFF) {
@@ -200,6 +218,9 @@ class KeyboardPreferences(context: Context) {
             clipboardHistoryEnabled = prefs.getBoolean(KEY_CLIPBOARD_HISTORY, true),
             swipeBackspaceDeleteEnabled = prefs.getBoolean(KEY_SWIPE_BKSP_DELETE, true),
             holdBackspaceDeleteWords = prefs.getBoolean(KEY_HOLD_BKSP_WORDS, false),
+            detectInputFieldType = prefs.getBoolean(KEY_DETECT_FIELD_TYPE, true),
+            detectInlineUrlEmail = prefs.getBoolean(KEY_DETECT_INLINE_URL_EMAIL, true),
+            spacebarCursorControlEnabled = prefs.getBoolean(KEY_SPACEBAR_CURSOR_CONTROL, true),
             oneHandedMode = OneHandedMode.fromId(prefs.getString(KEY_ONE_HANDED_MODE, OneHandedMode.OFF.id)),
             oneHandedWidthFraction = prefs.getFloat(KEY_ONE_HANDED_WIDTH, 0.78f).coerceIn(0.66f, 0.90f),
             bottomLiftDp = prefs.getInt(KEY_BOTTOM_LIFT_DP, 0).coerceIn(0, 36),
@@ -228,6 +249,9 @@ class KeyboardPreferences(context: Context) {
         private const val KEY_CLIPBOARD_HISTORY = "clipboard_history_enabled"
         private const val KEY_SWIPE_BKSP_DELETE = "swipe_backspace_delete_enabled"
         private const val KEY_HOLD_BKSP_WORDS = "hold_backspace_delete_words"
+        private const val KEY_DETECT_FIELD_TYPE = "detect_input_field_type"
+        private const val KEY_DETECT_INLINE_URL_EMAIL = "detect_inline_url_email"
+        private const val KEY_SPACEBAR_CURSOR_CONTROL = "spacebar_cursor_control_enabled"
         private const val KEY_ONE_HANDED_MODE = "one_handed_mode"
         private const val KEY_LAST_ONE_HANDED_SIDE = "last_one_handed_side"
         private const val KEY_ONE_HANDED_WIDTH = "one_handed_width"

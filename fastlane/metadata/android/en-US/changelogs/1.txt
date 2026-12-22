@@ -1,0 +1,7 @@
+Initial release of SquareSwype:
+- 7 ClearFlow 5-row swipe layouts (EN, HE, AR, DE, RU, FR, ES)
+- 100% offline SHARK2 decoder with Hebrew clitic synthesis & personal dictionary
+- Smart Email/URL/Number field & inline typing detection
+- Spacebar swipe cursor control & Arrow/Selection navigation pad
+- Local clipboard manager (OTP guard) & strictly offline voice dictation
+- 3x4 Numpad, Symbols/Arrows, One-Handed Mode & 8 adaptive themes

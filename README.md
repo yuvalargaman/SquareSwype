@@ -29,9 +29,11 @@ Use **Settings → Active Languages** to toggle which languages cycle when tappi
   - Tap **`+ word`** directly in the keyboard toolbar whenever you tap-type a new word.
   - Manage single or batch words per language in the **Dictionary** tab—automatically synced to the live system keyboard.
 
-### 3. Smart Backspace Word Deletion
-- **Swipe left from `⌫`** to delete entire words one by one with live back-and-forth word scrubbing.
-- **1-tap `Undo` chip** in the toolbar immediately restores swipe-deleted text.
+### 3. Smart Backspace Word Deletion, Cursor Navigation & Input Field Detection
+- **Swipe left from `⌫`** to delete entire words one by one with live back-and-forth word scrubbing and a **1-tap `Undo` chip**.
+- **Spacebar Cursor Tracking**: Slide left or right across the **Spacebar** to smoothly move the text cursor character-by-character.
+- **Cursor Arrow Pad**: Tap the toolbar **`✛` Cursor Arrows** button for press-and-hold **`◀ ▲ ▼ ▶`** navigation, **Start / End of line**, **Word Left / Right**, **Select** mode toggle, and **Copy / Cut / Paste**.
+- **Smart Field & Inline Email/URL Detection** *(toggleable in Settings)*: Automatically detects Email, Web/URL, and Number input fields from Android `EditorInfo`—and dynamically detects emails (`user@…`) or web addresses (`https://…`, `www.…`, `domain.com`) while typing inside any text field—offering contextual `@` / `/` / `.com` keys, quick domain chips, and auto-switching numeric fields to the 3×4 Numpad.
 - Optional **Hold Backspace deletes whole words** toggle in **Settings**.
 
 ### 4. Thumb-Key-Style One-Handed Mode, Adaptive Themes & Long-Press Tuning
@@ -102,5 +104,15 @@ app/src/main/
     │   ├── KeyboardController.kt
     │   └── ClearFlowKeyboardView.kt
     └── ui/theme/
-        └── KeyboardThemes.kt     # 6 keyboard color palettes
+        └── KeyboardThemes.kt     # 8 keyboard color palettes
 ```
+
+---
+
+## License
+
+SquareSwype is licensed under the **GNU General Public License v3.0 or later (`GPL-3.0-or-later`)** — see [LICENSE](LICENSE) for details.
+
+- The English **ClearFlow US** layout is in the public domain (*Stony Brook University / ClearFlow*).
+- The Hebrew, Arabic, German, Russian, French, and Spanish ClearFlow layouts, offline dictionaries, and clean-room Kotlin SHARK2 + Hebrew clitic decoder are original to SquareSwype.
+

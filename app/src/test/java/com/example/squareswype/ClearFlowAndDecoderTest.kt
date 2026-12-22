@@ -357,6 +357,83 @@ class ClearFlowAndDecoderTest {
         }
     }
 
+    @Test
+    fun inputFieldAndInlineUrlEmailDetectionWorksOffline() {
+        // EditorInfo field classification
+        assertEquals(
+            com.example.squareswype.data.InputFieldContext.EMAIL,
+            com.example.squareswype.data.InputContextDetector.detectFromEditorInfo(
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+            )
+        )
+        assertEquals(
+            com.example.squareswype.data.InputFieldContext.EMAIL,
+            com.example.squareswype.data.InputContextDetector.detectFromEditorInfo(
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS
+            )
+        )
+        assertEquals(
+            com.example.squareswype.data.InputFieldContext.URL,
+            com.example.squareswype.data.InputContextDetector.detectFromEditorInfo(
+                android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_URI
+            )
+        )
+        assertEquals(
+            com.example.squareswype.data.InputFieldContext.NUMBER,
+            com.example.squareswype.data.InputContextDetector.detectFromEditorInfo(
+                android.text.InputType.TYPE_CLASS_NUMBER
+            )
+        )
+        assertEquals(
+            com.example.squareswype.data.InputFieldContext.NORMAL,
+            com.example.squareswype.data.InputContextDetector.detectFromEditorInfo(
+                android.text.InputType.TYPE_CLASS_TEXT
+            )
+        )
+
+        // Inline dynamic detection while typing inside normal text fields
+        assertEquals(
+            com.example.squareswype.data.InputFieldContext.EMAIL,
+            com.example.squareswype.data.InputContextDetector.detectInlineContext("Contact me at yuval@gm")
+        )
+        assertEquals(
+            com.example.squareswype.data.InputFieldContext.URL,
+            com.example.squareswype.data.InputContextDetector.detectInlineContext("Visit https://github.com/yuval")
+        )
+        assertEquals(
+            com.example.squareswype.data.InputFieldContext.URL,
+            com.example.squareswype.data.InputContextDetector.detectInlineContext("Check www.example")
+        )
+        assertEquals(
+            com.example.squareswype.data.InputFieldContext.URL,
+            com.example.squareswype.data.InputContextDetector.detectInlineContext("squareswype.io")
+        )
+        // Trailing space resets inline context back to normal text
+        assertEquals(
+            com.example.squareswype.data.InputFieldContext.NORMAL,
+            com.example.squareswype.data.InputContextDetector.detectInlineContext("yuval@gmail.com ")
+        )
+        assertEquals(
+            com.example.squareswype.data.InputFieldContext.NORMAL,
+            com.example.squareswype.data.InputContextDetector.detectInlineContext("hello world")
+        )
+
+        // Smart chip suggestions & prefix replacement (avoiding duplicates like yuval@gmgmail.com or site..com)
+        val emailChips = com.example.squareswype.data.InputContextDetector.quickSuggestionsFor(
+            com.example.squareswype.data.InputFieldContext.EMAIL,
+            "yuval@gm"
+        )
+        assertEquals("gmail.com", emailChips.first())
+        assertEquals(
+            Pair(2, "gmail.com"),
+            com.example.squareswype.data.InputContextDetector.computeReplacementForChip("yuval@gm", "gmail.com")
+        )
+        assertEquals(
+            Pair(1, ".com"),
+            com.example.squareswype.data.InputContextDetector.computeReplacementForChip("example.", ".com")
+        )
+    }
+
     private fun buildSimulatedSwipe(
         language: KeyboardLanguage,
         keySequence: String,

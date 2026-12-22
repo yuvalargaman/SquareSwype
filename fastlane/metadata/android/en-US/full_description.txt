@@ -1,0 +1,24 @@
+SquareSwype is a 100% offline, privacy-first Android keyboard built around ClearFlow-style 5-row square swipe grids for 7 languages: English, Hebrew, Arabic, German, Russian, French, and Spanish.
+
+Privacy by Design:
+- Zero INTERNET or ACCESS_NETWORK_STATE permissions.
+- Cloud backup disabled (android:allowBackup="false").
+- Keystrokes, personal dictionary words, clipboard history, and voice dictation stay strictly on your device.
+
+ClearFlow Multilingual Swipe Grids:
+- English (ClearFlow US, 4-6-6-6-4): Exact ClearFlow US letter layout optimized for swipe typing.
+- Hebrew (ClearFlow HE, 4-5-5-4-4): 22 base keys with automatic final-letter (Sofit) conversion, Israeli slang vocabulary, and dynamic Hebrew clitic prefix (אותיות קישור / משה וכלב) decoding.
+- Arabic (ClearFlow AR, 5-7-6-7-5): 30 keys with dedicated ة and ى, Auto-Hamza restoration, and long-press Harakat.
+- German, Russian, French, and Spanish: Dedicated ClearFlow-style layouts with automatic umlaut/ß, ё/ъ, and accent/ç/ñ restoration.
+- Dedicated wide bottom spacebar and single bottom-row 🌐 language switcher.
+
+Built-In Productivity Tools:
+- On-device SHARK2 gesture decoder with custom personal dictionary (1-tap "+ word" in toolbar or batch management in-app).
+- Local clipboard manager with history, pinning, one-tap paste, and Android sensitive-content (password/OTP) exclusion.
+- Strictly on-device offline voice dictation (Android API 33+ on-device ASR, zero cloud fallback) plus local Whisper ONNX model slot.
+- Swipe left on Backspace to scrub and delete whole words with 1-tap Undo, plus optional hold-to-delete-words mode.
+- Spacebar swipe cursor tracking and dedicated Cursor Arrow & Selection pad (with line/word jumps and press-and-hold arrows).
+- Smart offline Email, URL, and Number field detection plus live inline email/web-address detection while typing.
+- Telephone/calculator 3x4 Numpad view and dedicated Symbols & Arrows page.
+- Thumb-Key-style One-Handed Mode with side gutter resize/flip/expand controls and bottom thumb lift.
+- 8 themes with automatic System Dark/Light theme switching and customizable long-press duration.

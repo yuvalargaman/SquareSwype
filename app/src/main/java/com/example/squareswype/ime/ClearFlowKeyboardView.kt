@@ -6,7 +6,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AlternateEmail
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
@@ -41,11 +44,15 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.SelectAll
@@ -89,6 +96,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.IntSize
@@ -97,6 +105,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.squareswype.clipboard.ClipboardClip
 import com.example.squareswype.data.ClearFlowLayouts
+import com.example.squareswype.data.InputFieldContext
 import com.example.squareswype.data.KeySpec
 import com.example.squareswype.data.KeyType
 import com.example.squareswype.data.KeyboardLanguage
@@ -112,6 +121,7 @@ import com.example.squareswype.voice.VoiceUiState
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import kotlin.math.hypot
 
 private val KEYBOARD_GRID_HEIGHT = 286.dp
@@ -132,7 +142,13 @@ fun ClearFlowKeyboardRoot(
     onLongPressVariant: (String) -> Unit,
     onSwipeFinished: (List<TracePoint>, Map<Char, Pair<Float, Float>>) -> Unit,
     onCandidateTapped: (String) -> Unit,
+    onContextSuggestionTapped: (String) -> Unit = {},
     onAddWordToDictionary: (String) -> Unit = {},
+    onBeginSpacebarCursorScrub: () -> Unit = {},
+    onMoveSpacebarCursorStep: (Int) -> Unit = {},
+    onFinishSpacebarCursorScrub: () -> Unit = {},
+    onNavigateCursor: (CursorDirection) -> Unit = {},
+    onToggleCursorSelect: () -> Unit = {},
     onSelectLanguage: (KeyboardLanguage) -> Unit,
     onCycleLanguage: () -> Unit,
     onToggleOneHanded: () -> Unit = {},
@@ -213,11 +229,18 @@ fun ClearFlowKeyboardRoot(
                         isVoiceListening = voiceState is VoiceUiState.Listening,
                         isOneHandedActive = effectiveOneHanded != OneHandedMode.OFF,
                         onCandidateTapped = onCandidateTapped,
+                        onContextSuggestionTapped = onContextSuggestionTapped,
                         onAddWordToDictionary = onAddWordToDictionary,
                         onUndoSwipeDelete = onUndoSwipeDelete,
                         onCopy = onCopy,
                         onCut = onCut,
                         onPasteDirect = onPasteDirect,
+                        onToggleCursor = {
+                            val next = if (uiState.panelMode == KeyboardPanelMode.CURSOR) {
+                                KeyboardPanelMode.KEYBOARD
+                            } else KeyboardPanelMode.CURSOR
+                            onSwitchPanel(next)
+                        },
                         onToggleOneHanded = onToggleOneHanded,
                         onToggleClipboard = {
                             val next = if (uiState.panelMode == KeyboardPanelMode.CLIPBOARD) {
@@ -247,6 +270,9 @@ fun ClearFlowKeyboardRoot(
                             onBeginBackspaceSwipe = onBeginBackspaceSwipe,
                             onUpdateBackspaceSwipeSteps = onUpdateBackspaceSwipeSteps,
                             onFinishBackspaceSwipe = onFinishBackspaceSwipe,
+                            onBeginSpacebarCursorScrub = onBeginSpacebarCursorScrub,
+                            onMoveSpacebarCursorStep = onMoveSpacebarCursorStep,
+                            onFinishSpacebarCursorScrub = onFinishSpacebarCursorScrub,
                             onLongPressVariant = onLongPressVariant,
                             onSwipeFinished = onSwipeFinished,
                             onCycleLanguage = onCycleLanguage
@@ -278,6 +304,22 @@ fun ClearFlowKeyboardRoot(
                             onCommitText = onVoiceCommitText,
                             onEnter = onVoiceEnter,
                             onOpenSettings = onOpenAppSettings,
+                            onBackToKeyboard = { onSwitchPanel(KeyboardPanelMode.KEYBOARD) }
+                        )
+
+                        KeyboardPanelMode.CURSOR -> CursorNavigationPanel(
+                            selectMode = uiState.cursorSelectMode,
+                            palette = palette,
+                            isCompactWidth = effectiveOneHanded != OneHandedMode.OFF,
+                            onNavigate = onNavigateCursor,
+                            onToggleSelect = onToggleCursorSelect,
+                            onSelectAll = onSelectAll,
+                            onCopy = onCopy,
+                            onCut = onCut,
+                            onPasteDirect = onPasteDirect,
+                            onBackspace = {
+                                onKeyTap(KeySpec("bksp", "⌫", KeyType.BACKSPACE))
+                            },
                             onBackToKeyboard = { onSwitchPanel(KeyboardPanelMode.KEYBOARD) }
                         )
                     }
@@ -388,11 +430,13 @@ private fun KeyboardTopToolbar(
     isVoiceListening: Boolean,
     isOneHandedActive: Boolean,
     onCandidateTapped: (String) -> Unit,
+    onContextSuggestionTapped: (String) -> Unit,
     onAddWordToDictionary: (String) -> Unit,
     onUndoSwipeDelete: () -> Unit,
     onCopy: () -> Unit,
     onCut: () -> Unit,
     onPasteDirect: () -> Unit,
+    onToggleCursor: () -> Unit,
     onToggleOneHanded: () -> Unit,
     onToggleClipboard: () -> Unit,
     onToggleVoice: () -> Unit
@@ -500,6 +544,60 @@ private fun KeyboardTopToolbar(
                     }
                 }
 
+                uiState.isSpacebarScrubbing -> {
+                    Surface(
+                        color = palette.accentContainer,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = "◀  Slide Spacebar: Move Cursor  ▶",
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.onAccentContainer,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                uiState.contextSuggestions.isNotEmpty() -> {
+                    val isEmail = uiState.activeInputContext == InputFieldContext.EMAIL
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isEmail) Icons.Default.AlternateEmail else Icons.Default.Public,
+                            contentDescription = uiState.activeInputContext.label,
+                            modifier = Modifier.size(15.dp),
+                            tint = palette.accent
+                        )
+                        uiState.contextSuggestions.forEachIndexed { idx, chip ->
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .clickable { onContextSuggestionTapped(chip) },
+                                color = if (idx == 0) palette.accentContainer else palette.funcKeySurface,
+                                shape = RoundedCornerShape(9.dp)
+                            ) {
+                                Text(
+                                    text = chip,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = if (idx == 0) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (idx == 0) palette.onAccentContainer else palette.keyText,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+
                 !uiState.statusNotice.isNullOrEmpty() -> {
                     Text(
                         text = uiState.statusNotice,
@@ -520,11 +618,30 @@ private fun KeyboardTopToolbar(
             }
         }
 
+        // Cursor Arrow Navigation Panel toggle
+        val cursorActive = uiState.panelMode == KeyboardPanelMode.CURSOR
+        val actionBtnSize = if (isOneHandedActive) 30.dp else 33.dp
+        Box(
+            modifier = Modifier
+                .size(actionBtnSize)
+                .clip(RoundedCornerShape(9.dp))
+                .background(if (cursorActive) palette.accentContainer else palette.funcKeySurface)
+                .clickable(onClick = onToggleCursor),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Default.OpenWith,
+                contentDescription = "Cursor Arrows",
+                modifier = Modifier.size(16.dp),
+                tint = if (cursorActive) palette.onAccentContainer else palette.funcKeyText
+            )
+        }
+
         // One-Handed Mode quick toggle
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(actionBtnSize)
+                .clip(RoundedCornerShape(9.dp))
                 .background(if (isOneHandedActive) palette.accentContainer else palette.funcKeySurface)
                 .clickable(onClick = onToggleOneHanded),
             contentAlignment = Alignment.Center
@@ -532,7 +649,7 @@ private fun KeyboardTopToolbar(
             Icon(
                 imageVector = Icons.Default.ViewSidebar,
                 contentDescription = "One-Handed Mode",
-                modifier = Modifier.size(17.dp),
+                modifier = Modifier.size(16.dp),
                 tint = if (isOneHandedActive) palette.onAccentContainer else palette.funcKeyText
             )
         }
@@ -541,8 +658,8 @@ private fun KeyboardTopToolbar(
         val clipActive = uiState.panelMode == KeyboardPanelMode.CLIPBOARD
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(actionBtnSize)
+                .clip(RoundedCornerShape(9.dp))
                 .background(if (clipActive) palette.accentContainer else palette.funcKeySurface)
                 .clickable(onClick = onToggleClipboard),
             contentAlignment = Alignment.Center
@@ -550,7 +667,7 @@ private fun KeyboardTopToolbar(
             Icon(
                 imageVector = Icons.Default.ContentPaste,
                 contentDescription = "Clipboard",
-                modifier = Modifier.size(17.dp),
+                modifier = Modifier.size(16.dp),
                 tint = if (clipActive) palette.onAccentContainer else palette.funcKeyText
             )
             if (clipCount > 0 && !clipActive) {
@@ -569,8 +686,8 @@ private fun KeyboardTopToolbar(
         val voiceActive = uiState.panelMode == KeyboardPanelMode.VOICE || isVoiceListening
         Box(
             modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .size(actionBtnSize)
+                .clip(RoundedCornerShape(9.dp))
                 .background(if (voiceActive) palette.dangerContainer else palette.funcKeySurface)
                 .clickable(onClick = onToggleVoice),
             contentAlignment = Alignment.Center
@@ -578,7 +695,7 @@ private fun KeyboardTopToolbar(
             Icon(
                 imageVector = Icons.Default.Mic,
                 contentDescription = "Offline Voice",
-                modifier = Modifier.size(17.dp),
+                modifier = Modifier.size(16.dp),
                 tint = if (voiceActive) palette.onDangerContainer else palette.funcKeyText
             )
         }
@@ -625,15 +742,26 @@ private fun ClearFlowKeyGrid(
     onBeginBackspaceSwipe: () -> Unit,
     onUpdateBackspaceSwipeSteps: (Int) -> Unit,
     onFinishBackspaceSwipe: () -> Unit,
+    onBeginSpacebarCursorScrub: () -> Unit,
+    onMoveSpacebarCursorStep: (Int) -> Unit,
+    onFinishSpacebarCursorScrub: () -> Unit,
     onLongPressVariant: (String) -> Unit,
     onSwipeFinished: (List<TracePoint>, Map<Char, Pair<Float, Float>>) -> Unit,
     onCycleLanguage: () -> Unit
 ) {
-    val rows = remember(uiState.language, uiState.layer) {
-        when (uiState.layer) {
+    val rows = remember(uiState.language, uiState.layer, uiState.activeInputContext) {
+        val baseRows = when (uiState.layer) {
             KeyboardLayer.ALPHA -> ClearFlowLayouts.forLanguage(uiState.language).rows
             KeyboardLayer.SYMBOLS_PRIMARY -> ClearFlowLayouts.symbolsPrimary(uiState.language)
             KeyboardLayer.SYMBOLS_SECONDARY -> ClearFlowLayouts.symbolsSecondary(uiState.language)
+        }
+        if (uiState.layer == KeyboardLayer.ALPHA &&
+            (uiState.activeInputContext == InputFieldContext.EMAIL ||
+                uiState.activeInputContext == InputFieldContext.URL)
+        ) {
+            applyContextualPunctuation(baseRows, uiState.activeInputContext)
+        } else {
+            baseRows
         }
     }
 
@@ -644,6 +772,9 @@ private fun ClearFlowKeyGrid(
     val currentOnBeginBkspSwipe by rememberUpdatedState(onBeginBackspaceSwipe)
     val currentOnUpdateBkspSteps by rememberUpdatedState(onUpdateBackspaceSwipeSteps)
     val currentOnFinishBkspSwipe by rememberUpdatedState(onFinishBackspaceSwipe)
+    val currentOnBeginSpaceScrub by rememberUpdatedState(onBeginSpacebarCursorScrub)
+    val currentOnMoveSpaceStep by rememberUpdatedState(onMoveSpacebarCursorStep)
+    val currentOnFinishSpaceScrub by rememberUpdatedState(onFinishSpacebarCursorScrub)
     val currentOnLongPress by rememberUpdatedState(onLongPressVariant)
     val currentOnSwipeFinished by rememberUpdatedState(onSwipeFinished)
     val currentOnCycleLanguage by rememberUpdatedState(onCycleLanguage)
@@ -652,6 +783,8 @@ private fun ClearFlowKeyGrid(
     val density = LocalDensity.current
     val swipeSlopPx = with(density) { 18.dp.toPx() }
     val bkspWordStepPx = with(density) { if (isCompactWidth) 24.dp.toPx() else 30.dp.toPx() }
+    val spacebarSlopPx = with(density) { 14.dp.toPx() }
+    val spacebarStepPx = with(density) { if (isCompactWidth) 12.dp.toPx() else 15.dp.toPx() }
 
     val layoutKey = Pair(
         Pair(uiState.language, uiState.layer),
@@ -668,6 +801,7 @@ private fun ClearFlowKeyGrid(
     val swipePath = remember { mutableStateListOf<Offset>() }
     var isSwiping by remember { mutableStateOf(false) }
     var isBackspaceSwiping by remember { mutableStateOf(false) }
+    var isSpacebarScrubbing by remember { mutableStateOf(false) }
 
     Box(
         modifier = Modifier
@@ -682,7 +816,8 @@ private fun ClearFlowKeyGrid(
                     val down = awaitFirstDown(requireUnconsumed = false)
                     val downPos = down.position
                     val hitEntry = keyRects.entries.firstOrNull { (_, rect) -> rect.contains(downPos) }
-                    val hitKey = hitEntry?.key?.let { keyLookup[it] }
+                    val latestKeyLookup = currentRows.flatten().associateBy { it.id }
+                    val hitKey = hitEntry?.key?.let { latestKeyLookup[it] }
 
                     pressedKeyId = hitKey?.id
                     popupKey = null
@@ -690,12 +825,17 @@ private fun ClearFlowKeyGrid(
                     swipePath.clear()
                     isSwiping = false
                     isBackspaceSwiping = false
+                    isSpacebarScrubbing = false
+                    var spacebarAccumulatedSteps = 0
+                    var spacebarLongPressFired = false
                     var bkspHoldFired = false
 
                     val canSwipe = currentUiState.layer == KeyboardLayer.ALPHA &&
                         hitKey?.type == KeyType.CHARACTER
                     val canBkspSwipe = hitKey?.type == KeyType.BACKSPACE &&
                         currentUiState.settings.swipeBackspaceDeleteEnabled
+                    val canSpaceScrub = hitKey?.type == KeyType.SPACE &&
+                        currentUiState.settings.spacebarCursorControlEnabled
 
                     if (canSwipe) {
                         swipePath.add(downPos)
@@ -726,7 +866,8 @@ private fun ClearFlowKeyGrid(
                     } else if (hitKey?.type == KeyType.SPACE) {
                         longPressJob = scope.launch {
                             delay(longPressMs + 80L)
-                            if (!isSwiping) {
+                            if (!isSwiping && !isSpacebarScrubbing) {
+                                spacebarLongPressFired = true
                                 currentOnCycleLanguage()
                             }
                         }
@@ -744,6 +885,14 @@ private fun ClearFlowKeyGrid(
 
                             val activePopup = popupKey
                             when {
+                                isSpacebarScrubbing -> {
+                                    currentOnFinishSpaceScrub()
+                                }
+
+                                spacebarLongPressFired -> {
+                                    // Language already cycled via long-press on spacebar
+                                }
+
                                 isBackspaceSwiping -> {
                                     currentOnFinishBkspSwipe()
                                 }
@@ -784,7 +933,7 @@ private fun ClearFlowKeyGrid(
                                 hitKey != null -> {
                                     val releaseKey = keyRects.entries
                                         .firstOrNull { (_, rect) -> rect.contains(lastPos) }
-                                        ?.key?.let { keyLookup[it] } ?: hitKey
+                                        ?.key?.let { latestKeyLookup[it] } ?: hitKey
                                     currentOnKeyTap(releaseKey)
                                 }
                             }
@@ -793,12 +942,29 @@ private fun ClearFlowKeyGrid(
                             popupKey = null
                             isSwiping = false
                             isBackspaceSwiping = false
+                            isSpacebarScrubbing = false
                             swipePath.clear()
                             break
                         }
 
                         val activePopup = popupKey
-                        if (canBkspSwipe) {
+                        if (canSpaceScrub) {
+                            val dragX = lastPos.x - downPos.x
+                            if (!isSpacebarScrubbing && abs(dragX) > spacebarSlopPx) {
+                                isSpacebarScrubbing = true
+                                longPressJob?.cancel()
+                                spacebarAccumulatedSteps = 0
+                                currentOnBeginSpaceScrub()
+                            }
+                            if (isSpacebarScrubbing) {
+                                val targetStep = (dragX / spacebarStepPx).toInt()
+                                val delta = targetStep - spacebarAccumulatedSteps
+                                if (delta != 0) {
+                                    spacebarAccumulatedSteps = targetStep
+                                    currentOnMoveSpaceStep(delta)
+                                }
+                            }
+                        } else if (canBkspSwipe) {
                             val dragLeftPx = downPos.x - lastPos.x
                             if (!isBackspaceSwiping && dragLeftPx > swipeSlopPx) {
                                 isBackspaceSwiping = true
@@ -861,6 +1027,8 @@ private fun ClearFlowKeyGrid(
                             isCompactWidth = isCompactWidth,
                             isPressed = pressedKeyId == key.id,
                             isErrorHighlight = isBackspaceSwiping && key.type == KeyType.BACKSPACE,
+                            isCursorScrubbing = isSpacebarScrubbing && key.type == KeyType.SPACE,
+                            spacebarCursorEnabled = uiState.settings.spacebarCursorControlEnabled,
                             modifier = Modifier
                                 .weight(key.weight)
                                 .fillMaxHeight()
@@ -957,6 +1125,8 @@ private fun ClearFlowKeyCap(
     isCompactWidth: Boolean,
     isPressed: Boolean,
     isErrorHighlight: Boolean = false,
+    isCursorScrubbing: Boolean = false,
+    spacebarCursorEnabled: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val isChar = key.type == KeyType.CHARACTER
@@ -965,6 +1135,7 @@ private fun ClearFlowKeyCap(
 
     val containerColor = when {
         isErrorHighlight -> palette.danger
+        isCursorScrubbing -> palette.accentContainer
         isPressed -> palette.accent
         isEnter -> palette.accentContainer
         isShiftActive -> palette.accentContainer
@@ -975,6 +1146,7 @@ private fun ClearFlowKeyCap(
 
     val contentColor = when {
         isErrorHighlight -> palette.onDanger
+        isCursorScrubbing -> palette.onAccentContainer
         isPressed -> palette.onAccent
         isEnter -> palette.onAccentContainer
         isShiftActive -> palette.onAccentContainer
@@ -1062,20 +1234,44 @@ private fun ClearFlowKeyCap(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.SpaceBar,
-                        contentDescription = "Space",
-                        modifier = Modifier.size(15.dp),
-                        tint = contentColor.copy(alpha = 0.7f)
-                    )
-                    if (key.label.length > 1) {
+                    if (isCursorScrubbing) {
                         Text(
-                            text = key.label,
-                            fontSize = if (isCompactWidth) 11.sp else 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = contentColor.copy(alpha = 0.85f),
+                            text = "◀  Cursor  ▶",
+                            fontSize = if (isCompactWidth) 11.5.sp else 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = contentColor,
                             maxLines = 1
                         )
+                    } else {
+                        if (spacebarCursorEnabled) {
+                            Text(
+                                text = "‹",
+                                fontSize = 13.sp,
+                                color = contentColor.copy(alpha = 0.48f)
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.SpaceBar,
+                            contentDescription = "Space",
+                            modifier = Modifier.size(15.dp),
+                            tint = contentColor.copy(alpha = 0.7f)
+                        )
+                        if (key.label.length > 1) {
+                            Text(
+                                text = key.label,
+                                fontSize = if (isCompactWidth) 11.sp else 13.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = contentColor.copy(alpha = 0.85f),
+                                maxLines = 1
+                            )
+                        }
+                        if (spacebarCursorEnabled) {
+                            Text(
+                                text = "›",
+                                fontSize = 13.sp,
+                                color = contentColor.copy(alpha = 0.48f)
+                            )
+                        }
                     }
                 }
 
@@ -1557,7 +1753,509 @@ private fun VoiceQuickButton(
     }
 }
 
+/**
+ * Contextually adapts the alpha-layer bottom punctuation keys when typing an Email or Web URL
+ * (either detected from Android EditorInfo or dynamically detected inline while typing).
+ */
+private fun applyContextualPunctuation(
+    rows: List<List<KeySpec>>,
+    context: InputFieldContext
+): List<List<KeySpec>> {
+    return rows.map { row ->
+        row.map { key ->
+            when {
+                key.type == KeyType.PUNCTUATION && (key.id == "comma" || key.label == "," || key.label == "،") -> {
+                    when (context) {
+                        InputFieldContext.EMAIL -> key.copy(
+                            label = "@",
+                            hintLabel = ",",
+                            longPressOptions = listOf(",", "_", "-", "+")
+                        )
+                        InputFieldContext.URL -> key.copy(
+                            label = "/",
+                            hintLabel = ":",
+                            longPressOptions = listOf(":", "https://", "www.", ",", "-")
+                        )
+                        else -> key
+                    }
+                }
+
+                key.type == KeyType.PUNCTUATION && (key.id == "period" || key.label == ".") -> {
+                    when (context) {
+                        InputFieldContext.EMAIL -> key.copy(
+                            hintLabel = ".com",
+                            longPressOptions = listOf(".com", ".co.il", ".org", ".net", "@gmail.com")
+                        )
+                        InputFieldContext.URL -> key.copy(
+                            hintLabel = ".com",
+                            longPressOptions = listOf(".com", ".co.il", ".org", ".io", ".net")
+                        )
+                        else -> key
+                    }
+                }
+
+                else -> key
+            }
+        }
+    }
+}
+
+/**
+ * Dedicated Text Cursor Navigation & Selection Panel with press-and-hold directional arrows,
+ * line/word jumps, Select toggle, and quick Copy/Cut/Paste/Delete actions.
+ */
+@Composable
+private fun CursorNavigationPanel(
+    selectMode: Boolean,
+    palette: KeyboardColorPalette,
+    isCompactWidth: Boolean,
+    onNavigate: (CursorDirection) -> Unit,
+    onToggleSelect: () -> Unit,
+    onSelectAll: () -> Unit,
+    onCopy: () -> Unit,
+    onCut: () -> Unit,
+    onPasteDirect: () -> Unit,
+    onBackspace: () -> Unit,
+    onBackToKeyboard: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(KEYBOARD_GRID_HEIGHT)
+            .padding(horizontal = 4.dp, vertical = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
+    ) {
+        // Upper 3-row Navigation D-Pad + Side Controls
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            // Left Column: Start of line, Prev Word, Select All
+            Column(
+                modifier = Modifier
+                    .weight(0.85f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                RepeatableCursorButton(
+                    palette = palette,
+                    isAccent = false,
+                    onStep = { onNavigate(CursorDirection.LINE_START) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    Text(
+                        text = if (isCompactWidth) "⇤" else "⇤ Start",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.funcKeyText
+                    )
+                }
+                RepeatableCursorButton(
+                    palette = palette,
+                    isAccent = false,
+                    onStep = { onNavigate(CursorDirection.WORD_LEFT) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    Text(
+                        text = if (isCompactWidth) "⇠ W" else "⇠ Word",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.funcKeyText
+                    )
+                }
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onSelectAll),
+                    color = palette.funcKeySurface,
+                    shape = RoundedCornerShape(12.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SelectAll,
+                                contentDescription = "Select All",
+                                modifier = Modifier.size(16.dp),
+                                tint = palette.funcKeyText
+                            )
+                            if (!isCompactWidth) {
+                                Text(
+                                    text = "All",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = palette.funcKeyText
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Center 3x3 D-Pad: Up / (Left, Select, Right) / Down
+            Column(
+                modifier = Modifier
+                    .weight(1.9f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                // Top: UP arrow
+                RepeatableCursorButton(
+                    palette = palette,
+                    isAccent = false,
+                    isPrimarySurface = true,
+                    onStep = { onNavigate(CursorDirection.UP) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowUp,
+                        contentDescription = "Cursor Up",
+                        modifier = Modifier.size(28.dp),
+                        tint = palette.keyText
+                    )
+                }
+
+                // Middle: LEFT | SELECT | RIGHT
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1.15f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    RepeatableCursorButton(
+                        palette = palette,
+                        isAccent = false,
+                        isPrimarySurface = true,
+                        onStep = { onNavigate(CursorDirection.LEFT) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+                            contentDescription = "Cursor Left",
+                            modifier = Modifier.size(28.dp),
+                            tint = palette.keyText
+                        )
+                    }
+
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onToggleSelect),
+                        color = if (selectMode) palette.accent else palette.funcKeySurface,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = if (selectMode) "Select\nON" else "Select",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (selectMode) palette.onAccent else palette.keyText,
+                                textAlign = TextAlign.Center,
+                                lineHeight = 14.sp
+                            )
+                        }
+                    }
+
+                    RepeatableCursorButton(
+                        palette = palette,
+                        isAccent = false,
+                        isPrimarySurface = true,
+                        onStep = { onNavigate(CursorDirection.RIGHT) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = "Cursor Right",
+                            modifier = Modifier.size(28.dp),
+                            tint = palette.keyText
+                        )
+                    }
+                }
+
+                // Bottom: DOWN arrow
+                RepeatableCursorButton(
+                    palette = palette,
+                    isAccent = false,
+                    isPrimarySurface = true,
+                    onStep = { onNavigate(CursorDirection.DOWN) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.KeyboardArrowDown,
+                        contentDescription = "Cursor Down",
+                        modifier = Modifier.size(28.dp),
+                        tint = palette.keyText
+                    )
+                }
+            }
+
+            // Right Column: End of line, Next Word, Backspace
+            Column(
+                modifier = Modifier
+                    .weight(0.85f)
+                    .fillMaxHeight(),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                RepeatableCursorButton(
+                    palette = palette,
+                    isAccent = false,
+                    onStep = { onNavigate(CursorDirection.LINE_END) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    Text(
+                        text = if (isCompactWidth) "⇥" else "End ⇥",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.funcKeyText
+                    )
+                }
+                RepeatableCursorButton(
+                    palette = palette,
+                    isAccent = false,
+                    onStep = { onNavigate(CursorDirection.WORD_RIGHT) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    Text(
+                        text = if (isCompactWidth) "W ⇢" else "Word ⇢",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = palette.funcKeyText
+                    )
+                }
+                RepeatableCursorButton(
+                    palette = palette,
+                    isAccent = false,
+                    onStep = onBackspace,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.Backspace,
+                        contentDescription = "Delete",
+                        modifier = Modifier.size(20.dp),
+                        tint = palette.funcKeyText
+                    )
+                }
+            }
+        }
+
+        // Bottom strip: Copy / Cut / Paste / Back to Keyboard
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(42.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onCopy),
+                color = palette.funcKeySurface,
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+                ) {
+                    Icon(Icons.Default.ContentCopy, contentDescription = "Copy", modifier = Modifier.size(15.dp), tint = palette.funcKeyText)
+                    if (!isCompactWidth) Text("Copy", style = MaterialTheme.typography.labelMedium, color = palette.keyText)
+                }
+            }
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onCut),
+                color = palette.funcKeySurface,
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+                ) {
+                    Icon(Icons.Default.ContentCut, contentDescription = "Cut", modifier = Modifier.size(15.dp), tint = palette.funcKeyText)
+                    if (!isCompactWidth) Text("Cut", style = MaterialTheme.typography.labelMedium, color = palette.keyText)
+                }
+            }
+            Surface(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onPasteDirect),
+                color = palette.funcKeySurface,
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+                ) {
+                    Icon(Icons.Default.ContentPaste, contentDescription = "Paste", modifier = Modifier.size(15.dp), tint = palette.funcKeyText)
+                    if (!isCompactWidth) Text("Paste", style = MaterialTheme.typography.labelMedium, color = palette.keyText)
+                }
+            }
+            Surface(
+                modifier = Modifier
+                    .weight(1.1f)
+                    .fillMaxHeight()
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable(onClick = onBackToKeyboard),
+                color = palette.accentContainer,
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally)
+                ) {
+                    Icon(Icons.Default.Keyboard, contentDescription = "Keyboard", modifier = Modifier.size(16.dp), tint = palette.onAccentContainer)
+                    Text("ABC", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = palette.onAccentContainer)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RepeatableCursorButton(
+    palette: KeyboardColorPalette,
+    isAccent: Boolean,
+    isPrimarySurface: Boolean = false,
+    onStep: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    val currentOnStep by rememberUpdatedState(onStep)
+    val scope = rememberCoroutineScope()
+    var isPressed by remember { mutableStateOf(false) }
+
+    val bgColor = when {
+        isPressed -> palette.accent
+        isAccent -> palette.accentContainer
+        isPrimarySurface -> palette.keySurface
+        else -> palette.funcKeySurface
+    }
+
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    isPressed = true
+                    currentOnStep()
+                    val repeatJob = scope.launch {
+                        delay(300L)
+                        while (true) {
+                            currentOnStep()
+                            delay(65L)
+                        }
+                    }
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        if (!change.pressed) break
+                    }
+                    repeatJob.cancel()
+                    isPressed = false
+                }
+            },
+        color = bgColor,
+        shape = RoundedCornerShape(12.dp),
+        shadowElevation = if (isPrimarySurface) 1.dp else 0.dp
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            content()
+        }
+    }
+}
+
 // --- Compose Previews for Visual Verification ---
+
+@Preview(name = "Cursor Navigation Panel", showBackground = true, widthDp = 390)
+@Composable
+private fun PreviewCursorNavigationPanel() {
+    SquareSwypeTheme(darkTheme = true, dynamicColor = false) {
+        ClearFlowKeyboardRoot(
+            uiState = KeyboardUiState(
+                language = KeyboardLanguage.ENGLISH,
+                panelMode = KeyboardPanelMode.CURSOR,
+                cursorSelectMode = true,
+                settings = KeyboardSettings(
+                    followSystemDarkLight = false,
+                    themeId = KeyboardThemeId.MIDNIGHT
+                )
+            ),
+            clips = emptyList(),
+            sensitiveClipSkipped = false,
+            voiceState = VoiceUiState.Idle,
+            onKeyTap = {}, onLongPressVariant = {}, onSwipeFinished = { _, _ -> },
+            onCandidateTapped = {}, onSelectLanguage = {}, onCycleLanguage = {},
+            onSwitchPanel = {}, onSwitchToAlpha = {}, onCopy = {}, onCut = {},
+            onPasteDirect = {}, onSelectAll = {}, onPasteClip = {}, onTogglePinClip = {},
+            onDeleteClip = {}, onClearUnpinnedClips = {}, onStartVoice = {}, onStopVoice = {},
+            onVoiceDeleteWord = {}, onVoiceCommitText = {}, onVoiceEnter = {}, onOpenAppSettings = {}
+        )
+    }
+}
+
+@Preview(name = "Email Context Keyboard", showBackground = true, widthDp = 390)
+@Composable
+private fun PreviewEmailContextKeyboard() {
+    SquareSwypeTheme(darkTheme = true, dynamicColor = false) {
+        ClearFlowKeyboardRoot(
+            uiState = KeyboardUiState(
+                language = KeyboardLanguage.ENGLISH,
+                fieldContext = InputFieldContext.EMAIL,
+                contextSuggestions = listOf("gmail.com", "outlook.com", ".com", ".co.il"),
+                settings = KeyboardSettings(
+                    followSystemDarkLight = false,
+                    themeId = KeyboardThemeId.AMOLED
+                )
+            ),
+            clips = emptyList(),
+            sensitiveClipSkipped = false,
+            voiceState = VoiceUiState.Idle,
+            onKeyTap = {}, onLongPressVariant = {}, onSwipeFinished = { _, _ -> },
+            onCandidateTapped = {}, onSelectLanguage = {}, onCycleLanguage = {},
+            onSwitchPanel = {}, onSwitchToAlpha = {}, onCopy = {}, onCut = {},
+            onPasteDirect = {}, onSelectAll = {}, onPasteClip = {}, onTogglePinClip = {},
+            onDeleteClip = {}, onClearUnpinnedClips = {}, onStartVoice = {}, onStopVoice = {},
+            onVoiceDeleteWord = {}, onVoiceCommitText = {}, onVoiceEnter = {}, onOpenAppSettings = {}
+        )
+    }
+}
 
 @Preview(name = "ClearFlow HE One-Handed Right (AMOLED)", showBackground = true, widthDp = 390)
 @Composable

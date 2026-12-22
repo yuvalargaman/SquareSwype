@@ -10,13 +10,19 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.squareswype"
+        applicationId = "io.github.yuvalargaman.squareswype"
         minSdk = 26
         targetSdk = 37
         versionCode = 1
-        versionName = "1.0"
+        versionName = "1.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    dependenciesInfo {
+        // Required for F-Droid: exclude encrypted Google Play dependency metadata block
+        includeInApk = false
+        includeInBundle = false
     }
 
     buildTypes {

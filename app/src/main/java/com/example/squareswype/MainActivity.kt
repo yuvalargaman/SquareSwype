@@ -97,11 +97,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.squareswype.data.ClearFlowLayouts
+import com.example.squareswype.data.InputFieldContext
 import com.example.squareswype.data.KeySpec
 import com.example.squareswype.data.KeyType
 import com.example.squareswype.data.KeyboardLanguage
 import com.example.squareswype.data.OneHandedMode
 import com.example.squareswype.ime.ClearFlowKeyboardRoot
+import com.example.squareswype.ime.CursorDirection
 import com.example.squareswype.ime.KeyboardController
 import com.example.squareswype.ime.TextInputTarget
 import com.example.squareswype.ui.theme.KeyboardThemeId
@@ -234,6 +236,61 @@ private class SandboxTextTarget(
         val end = current.selection.start.coerceIn(0, current.text.length)
         val start = (end - length).coerceAtLeast(0)
         return current.text.substring(start, end)
+    }
+
+    override fun moveCursor(direction: CursorDirection, extendSelection: Boolean) {
+        val current = getValue()
+        val text = current.text
+        val anchor = current.selection.start.coerceIn(0, text.length)
+        val active = current.selection.end.coerceIn(0, text.length)
+
+        val nextActive = when (direction) {
+            CursorDirection.LEFT -> (active - 1).coerceAtLeast(0)
+            CursorDirection.RIGHT -> (active + 1).coerceAtMost(text.length)
+            CursorDirection.LINE_START -> {
+                val prevNl = text.lastIndexOf('\n', (active - 1).coerceAtLeast(0))
+                if (active == 0 || prevNl < 0) 0 else prevNl + 1
+            }
+            CursorDirection.LINE_END -> {
+                val nextNl = text.indexOf('\n', active)
+                if (nextNl < 0) text.length else nextNl
+            }
+            CursorDirection.WORD_LEFT -> {
+                var i = active
+                while (i > 0 && text[i - 1].isWhitespace()) i--
+                while (i > 0 && !text[i - 1].isWhitespace()) i--
+                i
+            }
+            CursorDirection.WORD_RIGHT -> {
+                var i = active
+                while (i < text.length && !text[i].isWhitespace()) i++
+                while (i < text.length && text[i].isWhitespace()) i++
+                i
+            }
+            CursorDirection.UP -> {
+                val curLineStart = text.lastIndexOf('\n', (active - 1).coerceAtLeast(0)).let { if (active == 0 || it < 0) 0 else it + 1 }
+                val col = active - curLineStart
+                if (curLineStart == 0) 0 else {
+                    val prevLineEnd = curLineStart - 1
+                    val prevLineStart = text.lastIndexOf('\n', (prevLineEnd - 1).coerceAtLeast(0)).let { if (prevLineEnd == 0 || it < 0) 0 else it + 1 }
+                    (prevLineStart + col).coerceAtMost(prevLineEnd)
+                }
+            }
+            CursorDirection.DOWN -> {
+                val curLineStart = text.lastIndexOf('\n', (active - 1).coerceAtLeast(0)).let { if (active == 0 || it < 0) 0 else it + 1 }
+                val col = active - curLineStart
+                val nextNl = text.indexOf('\n', active)
+                if (nextNl < 0) text.length else {
+                    val nextLineStart = nextNl + 1
+                    val nextLineEnd = text.indexOf('\n', nextLineStart).let { if (it < 0) text.length else it }
+                    (nextLineStart + col).coerceAtMost(nextLineEnd)
+                }
+            }
+        }
+
+        composingRange = null
+        val newRange = if (extendSelection) TextRange(anchor, nextActive) else TextRange(nextActive)
+        setValue(current.copy(selection = newRange))
     }
 }
 
@@ -463,15 +520,41 @@ fun SquareSwypeApp() {
 
                                 OutlinedTextField(
                                     value = sandboxText,
-                                    onValueChange = { sandboxText = it },
+                                    onValueChange = {
+                                        sandboxText = it
+                                        sandboxController.onSelectionUpdated()
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                     minLines = 2,
                                     maxLines = 4,
                                     readOnly = showEmbeddedKeyboard,
                                     placeholder = {
-                                        Text("Swipe in English, עברית, or العربية below — or tap Mic / Clipboard!")
+                                        Text("Swipe, type an email/URL, or drag spacebar to move cursor!")
                                     }
                                 )
+
+                                // Simulated input field type chips for testing Email / URL / Number detection
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    InputFieldContext.entries.forEach { ctx ->
+                                        val isActive = uiState.activeInputContext == ctx
+                                        FilterChip(
+                                            selected = isActive,
+                                            onClick = { sandboxController.setSimulatedFieldContext(ctx) },
+                                            label = {
+                                                Text(
+                                                    text = ctx.label,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    maxLines = 1
+                                                )
+                                            },
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                    }
+                                }
 
                                 // Quick test prompts + copy into clipboard
                                 Row(
@@ -522,11 +605,17 @@ fun SquareSwypeApp() {
                             onLongPressVariant = sandboxController::onLongPressVariant,
                             onSwipeFinished = sandboxController::onSwipeFinished,
                             onCandidateTapped = sandboxController::onCandidateTapped,
+                            onContextSuggestionTapped = sandboxController::onContextSuggestionTapped,
                             onAddWordToDictionary = { word ->
                                 sandboxController.onAddWordToDictionary(word)
                                 personalDictCount = sandboxController.dictionary.personalWordCount()
                                 personalDictVersion++
                             },
+                            onBeginSpacebarCursorScrub = sandboxController::beginSpacebarCursorScrub,
+                            onMoveSpacebarCursorStep = sandboxController::moveCursorBySteps,
+                            onFinishSpacebarCursorScrub = sandboxController::finishSpacebarCursorScrub,
+                            onNavigateCursor = sandboxController::navigateCursor,
+                            onToggleCursorSelect = sandboxController::toggleCursorSelectMode,
                             onSelectLanguage = sandboxController::setLanguage,
                             onCycleLanguage = sandboxController::cycleLanguage,
                             onToggleOneHanded = sandboxController::toggleOneHandedMode,
@@ -625,6 +714,15 @@ fun SquareSwypeApp() {
                         onHoldBackspaceWordsChanged = {
                             sandboxController.preferences.setHoldBackspaceDeleteWords(it)
                             sandboxController.onImeShown()
+                        },
+                        onDetectInputFieldTypeChanged = { enabled ->
+                            sandboxController.setDetectInputFieldType(enabled)
+                        },
+                        onDetectInlineUrlEmailChanged = { enabled ->
+                            sandboxController.setDetectInlineUrlEmail(enabled)
+                        },
+                        onSpacebarCursorControlChanged = { enabled ->
+                            sandboxController.setSpacebarCursorControlEnabled(enabled)
                         },
                         onThemeSelected = { themeId ->
                             sandboxController.setTheme(themeId)
@@ -1172,6 +1270,9 @@ private fun SettingsAndVoiceScreen(
     onClipboardHistoryChanged: (Boolean) -> Unit,
     onSwipeBackspaceDeleteChanged: (Boolean) -> Unit,
     onHoldBackspaceWordsChanged: (Boolean) -> Unit,
+    onDetectInputFieldTypeChanged: (Boolean) -> Unit,
+    onDetectInlineUrlEmailChanged: (Boolean) -> Unit,
+    onSpacebarCursorControlChanged: (Boolean) -> Unit,
     onThemeSelected: (KeyboardThemeId) -> Unit,
     onFollowSystemDarkLightChanged: (Boolean) -> Unit,
     onDarkThemeSelected: (KeyboardThemeId) -> Unit,
@@ -1538,6 +1639,9 @@ private fun SettingsAndVoiceScreen(
                 SettingToggleRow("Local offline clipboard history", settings.clipboardHistoryEnabled, onClipboardHistoryChanged)
                 SettingToggleRow("Swipe left on Backspace to delete words", settings.swipeBackspaceDeleteEnabled, onSwipeBackspaceDeleteChanged)
                 SettingToggleRow("Hold Backspace deletes whole words", settings.holdBackspaceDeleteWords, onHoldBackspaceWordsChanged)
+                SettingToggleRow("Detect Email, URL & Number fields", settings.detectInputFieldType, onDetectInputFieldTypeChanged)
+                SettingToggleRow("Detect emails & web addresses while typing", settings.detectInlineUrlEmail, onDetectInlineUrlEmailChanged)
+                SettingToggleRow("Swipe spacebar left/right to move cursor", settings.spacebarCursorControlEnabled, onSpacebarCursorControlChanged)
 
                 Spacer(modifier = Modifier.height(4.dp))
                 val paceLabel = when {

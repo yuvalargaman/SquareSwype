@@ -2,11 +2,15 @@ package com.example.squareswype.ime
 
 import android.content.Context
 import android.content.Intent
+import android.os.SystemClock
+import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import com.example.squareswype.MainActivity
 import com.example.squareswype.clipboard.ClipboardClip
 import com.example.squareswype.clipboard.LocalClipboardManager
+import com.example.squareswype.data.InputContextDetector
+import com.example.squareswype.data.InputFieldContext
 import com.example.squareswype.data.KeySpec
 import com.example.squareswype.data.KeyType
 import com.example.squareswype.data.KeyboardLanguage
@@ -35,7 +39,19 @@ enum class ShiftState {
 enum class KeyboardPanelMode {
     KEYBOARD,
     CLIPBOARD,
-    VOICE
+    VOICE,
+    CURSOR
+}
+
+enum class CursorDirection {
+    LEFT,
+    RIGHT,
+    UP,
+    DOWN,
+    LINE_START,
+    LINE_END,
+    WORD_LEFT,
+    WORD_RIGHT
 }
 
 data class KeyboardUiState(
@@ -47,8 +63,16 @@ data class KeyboardUiState(
     val addableWord: String? = null,
     val undoDeletedText: String? = null,
     val statusNotice: String? = null,
+    val fieldContext: InputFieldContext = InputFieldContext.NORMAL,
+    val inlineContext: InputFieldContext = InputFieldContext.NORMAL,
+    val contextSuggestions: List<String> = emptyList(),
+    val cursorSelectMode: Boolean = false,
+    val isSpacebarScrubbing: Boolean = false,
     val settings: KeyboardSettings = KeyboardSettings()
-)
+) {
+    val activeInputContext: InputFieldContext
+        get() = if (fieldContext != InputFieldContext.NORMAL) fieldContext else inlineContext
+}
 
 interface TextInputTarget {
     fun commitText(text: String)
@@ -58,6 +82,7 @@ interface TextInputTarget {
     fun performContextMenuAction(actionId: Int): Boolean
     fun sendEnterOrAction()
     fun textBeforeCursor(length: Int): String
+    fun moveCursor(direction: CursorDirection, extendSelection: Boolean = false)
 }
 
 class InputConnectionTextTarget(
@@ -101,6 +126,32 @@ class InputConnectionTextTarget(
     override fun textBeforeCursor(length: Int): String {
         return connectionProvider()?.getTextBeforeCursor(length, 0)?.toString().orEmpty()
     }
+
+    override fun moveCursor(direction: CursorDirection, extendSelection: Boolean) {
+        val ic = connectionProvider() ?: return
+        val now = SystemClock.uptimeMillis()
+        val keyCode = when (direction) {
+            CursorDirection.LEFT, CursorDirection.WORD_LEFT -> KeyEvent.KEYCODE_DPAD_LEFT
+            CursorDirection.RIGHT, CursorDirection.WORD_RIGHT -> KeyEvent.KEYCODE_DPAD_RIGHT
+            CursorDirection.UP -> KeyEvent.KEYCODE_DPAD_UP
+            CursorDirection.DOWN -> KeyEvent.KEYCODE_DPAD_DOWN
+            CursorDirection.LINE_START -> KeyEvent.KEYCODE_MOVE_HOME
+            CursorDirection.LINE_END -> KeyEvent.KEYCODE_MOVE_END
+        }
+        var metaState = 0
+        if (direction == CursorDirection.WORD_LEFT || direction == CursorDirection.WORD_RIGHT) {
+            metaState = metaState or KeyEvent.META_CTRL_ON or KeyEvent.META_CTRL_LEFT_ON
+        }
+        if (extendSelection) {
+            metaState = metaState or KeyEvent.META_SHIFT_ON or KeyEvent.META_SHIFT_LEFT_ON
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SHIFT_LEFT, 0, metaState))
+        }
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0, metaState))
+        ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, metaState))
+        if (extendSelection) {
+            ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0, 0))
+        }
+    }
 }
 
 /**
@@ -133,6 +184,7 @@ class KeyboardController(
     private var composingWord = StringBuilder()
     private var lastCommittedSwipeWord: String? = null
     private var lastShiftTapTime = 0L
+    private var autoSwitchedToNumpad = false
     private val activeBackspaceDeletedSegments = ArrayDeque<String>()
 
     init {
@@ -140,7 +192,7 @@ class KeyboardController(
         clipboard.setHistoryEnabled(_uiState.value.settings.clipboardHistoryEnabled)
     }
 
-    fun onImeShown() {
+    fun onImeShown(editorInfo: EditorInfo? = null) {
         preferences.reload()
         val settings = preferences.settings.value
         clipboard.setHistoryEnabled(settings.clipboardHistoryEnabled)
@@ -149,12 +201,80 @@ class KeyboardController(
             decoder.invalidate()
         }
         ensureDictionaryLoaded(settings.activeLanguage)
+        val detectedField = if (settings.detectInputFieldType && editorInfo != null) {
+            InputContextDetector.detectFromEditorInfo(editorInfo.inputType)
+        } else {
+            InputFieldContext.NORMAL
+        }
         _uiState.value = _uiState.value.copy(
             language = settings.activeLanguage,
             settings = settings,
             statusNotice = null
         )
+        applyFieldContext(detectedField, showNotice = detectedField != InputFieldContext.NORMAL)
+    }
+
+    fun setSimulatedFieldContext(fieldContext: InputFieldContext) {
+        val effective = if (_uiState.value.settings.detectInputFieldType) {
+            fieldContext
+        } else {
+            InputFieldContext.NORMAL
+        }
+        applyFieldContext(effective, showNotice = effective != InputFieldContext.NORMAL)
+    }
+
+    fun onSelectionUpdated() {
+        if (composingWord.isEmpty() && !_uiState.value.isSpacebarScrubbing) {
+            refreshInlineContext()
+            updateAutoCapitalization()
+        }
+    }
+
+    private fun applyFieldContext(fieldContext: InputFieldContext, showNotice: Boolean) {
+        val current = _uiState.value
+        val nextLayer = when {
+            fieldContext == InputFieldContext.NUMBER -> {
+                autoSwitchedToNumpad = true
+                KeyboardLayer.SYMBOLS_PRIMARY
+            }
+            autoSwitchedToNumpad -> {
+                autoSwitchedToNumpad = false
+                KeyboardLayer.ALPHA
+            }
+            else -> current.layer
+        }
+        val notice = when {
+            !showNotice -> current.statusNotice
+            fieldContext == InputFieldContext.EMAIL -> "Email field detected"
+            fieldContext == InputFieldContext.URL -> "Web / URL field detected"
+            fieldContext == InputFieldContext.NUMBER -> "Number field detected"
+            else -> null
+        }
+        _uiState.value = current.copy(
+            fieldContext = fieldContext,
+            layer = nextLayer,
+            statusNotice = notice
+        )
+        refreshInlineContext()
         updateAutoCapitalization()
+    }
+
+    private fun refreshInlineContext() {
+        val state = _uiState.value
+        val before = target.textBeforeCursor(80)
+        val inline = if (state.settings.detectInlineUrlEmail) {
+            InputContextDetector.detectInlineContext(before)
+        } else {
+            InputFieldContext.NORMAL
+        }
+        val active = if (state.fieldContext != InputFieldContext.NORMAL) state.fieldContext else inline
+        val suggestions = InputContextDetector.quickSuggestionsFor(active, before)
+        if (inline != state.inlineContext || suggestions != state.contextSuggestions) {
+            _uiState.value = state.copy(
+                inlineContext = inline,
+                contextSuggestions = suggestions
+            )
+        }
     }
 
     fun onImeHidden() {
@@ -276,6 +396,98 @@ class KeyboardController(
         _uiState.value = _uiState.value.copy(settings = preferences.settings.value)
     }
 
+    fun setDetectInputFieldType(enabled: Boolean) {
+        preferences.setDetectInputFieldType(enabled)
+        _uiState.value = _uiState.value.copy(
+            settings = preferences.settings.value,
+            fieldContext = if (enabled) _uiState.value.fieldContext else InputFieldContext.NORMAL
+        )
+        refreshInlineContext()
+    }
+
+    fun setDetectInlineUrlEmail(enabled: Boolean) {
+        preferences.setDetectInlineUrlEmail(enabled)
+        _uiState.value = _uiState.value.copy(settings = preferences.settings.value)
+        refreshInlineContext()
+    }
+
+    fun setSpacebarCursorControlEnabled(enabled: Boolean) {
+        preferences.setSpacebarCursorControlEnabled(enabled)
+        _uiState.value = _uiState.value.copy(settings = preferences.settings.value)
+    }
+
+    fun onContextSuggestionTapped(chip: String) {
+        triggerHaptic()
+        commitComposingBuffer(applySofit = false)
+        val before = target.textBeforeCursor(80)
+        val (deleteCount, insertText) = InputContextDetector.computeReplacementForChip(before, chip)
+        if (deleteCount > 0) {
+            target.deleteSurrounding(deleteCount)
+        }
+        if (insertText.isNotEmpty()) {
+            target.commitText(insertText)
+        }
+        lastCommittedSwipeWord = null
+        _uiState.value = _uiState.value.copy(
+            candidates = emptyList(),
+            addableWord = null,
+            statusNotice = null
+        )
+        refreshInlineContext()
+        updateAutoCapitalization()
+    }
+
+    // --- Cursor Navigation (Spacebar Scrubbing & Arrow Pad) ---
+
+    fun beginSpacebarCursorScrub() {
+        commitComposingBuffer(applySofit = false)
+        lastCommittedSwipeWord = null
+        _uiState.value = _uiState.value.copy(
+            isSpacebarScrubbing = true,
+            candidates = emptyList(),
+            addableWord = null,
+            statusNotice = "◀ Slide to move cursor ▶"
+        )
+    }
+
+    fun moveCursorBySteps(deltaSteps: Int) {
+        if (deltaSteps == 0) return
+        val direction = if (deltaSteps > 0) CursorDirection.RIGHT else CursorDirection.LEFT
+        val count = kotlin.math.abs(deltaSteps)
+        repeat(count) {
+            target.moveCursor(direction, extendSelection = false)
+        }
+        triggerHaptic()
+        refreshInlineContext()
+    }
+
+    fun finishSpacebarCursorScrub() {
+        _uiState.value = _uiState.value.copy(
+            isSpacebarScrubbing = false,
+            statusNotice = null
+        )
+        refreshInlineContext()
+        updateAutoCapitalization()
+    }
+
+    fun navigateCursor(direction: CursorDirection) {
+        triggerHaptic()
+        commitComposingBuffer(applySofit = false)
+        lastCommittedSwipeWord = null
+        target.moveCursor(direction, extendSelection = _uiState.value.cursorSelectMode)
+        refreshInlineContext()
+        updateAutoCapitalization()
+    }
+
+    fun toggleCursorSelectMode() {
+        triggerHaptic()
+        val next = !_uiState.value.cursorSelectMode
+        _uiState.value = _uiState.value.copy(
+            cursorSelectMode = next,
+            statusNotice = if (next) "Selection ON" else "Selection OFF"
+        )
+    }
+
     fun setPanelMode(mode: KeyboardPanelMode) {
         triggerHaptic()
         if (mode != KeyboardPanelMode.VOICE) {
@@ -283,6 +495,9 @@ class KeyboardController(
         }
         if (mode == KeyboardPanelMode.CLIPBOARD) {
             clipboard.capturePrimaryClip()
+        }
+        if (mode != KeyboardPanelMode.CURSOR && _uiState.value.cursorSelectMode) {
+            _uiState.value = _uiState.value.copy(cursorSelectMode = false)
         }
         _uiState.value = _uiState.value.copy(panelMode = mode, statusNotice = null)
         if (mode == KeyboardPanelMode.VOICE) {
@@ -314,7 +529,9 @@ class KeyboardController(
             commitComposingBuffer(applySofit = true)
             target.commitText(text)
             lastCommittedSwipeWord = null
-            _uiState.value = _uiState.value.copy(candidates = emptyList())
+            _uiState.value = _uiState.value.copy(candidates = emptyList(), addableWord = null)
+            refreshInlineContext()
+            updateAutoCapitalization()
         }
     }
 
@@ -343,9 +560,12 @@ class KeyboardController(
         val bestWord = formattedCandidates.first()
 
         // Insert a smart leading space if text immediately before cursor is a word character
-        val prefixSpace = if (state.settings.autoSpaceAfterSwipe) {
+        // (suppressed in Email/URL mode so domains & handles stay contiguous)
+        val isStructuredInput = state.activeInputContext == InputFieldContext.EMAIL ||
+            state.activeInputContext == InputFieldContext.URL
+        val prefixSpace = if (state.settings.autoSpaceAfterSwipe && !isStructuredInput) {
             val before = target.textBeforeCursor(1)
-            if (before.isNotEmpty() && !before[0].isWhitespace() && before[0] !in "([{\"'") " " else ""
+            if (before.isNotEmpty() && !before[0].isWhitespace() && before[0] !in "([{\"'@/.-_") " " else ""
         } else ""
 
         target.commitText(prefixSpace + bestWord)
@@ -359,6 +579,7 @@ class KeyboardController(
             shiftState = nextShift,
             statusNotice = null
         )
+        refreshInlineContext()
     }
 
     fun onAddWordToDictionary(word: String) {
@@ -609,6 +830,7 @@ class KeyboardController(
             commitComposingBuffer(applySofit = true)
             target.commitText(raw)
             lastCommittedSwipeWord = null
+            refreshInlineContext()
             return
         }
 
@@ -624,13 +846,16 @@ class KeyboardController(
 
         val nextShift = if (state.shiftState == ShiftState.ONCE) ShiftState.OFF else state.shiftState
         val rawTyped = composingWord.toString()
-        val suggestions = dictionary.suggestPrefix(state.language, rawTyped, limit = 3)
-        val addCandidate = computeAddableWord(rawTyped, state)
+        val isStructuredInput = state.activeInputContext == InputFieldContext.EMAIL ||
+            state.activeInputContext == InputFieldContext.URL
+        val suggestions = if (isStructuredInput) emptyList() else dictionary.suggestPrefix(state.language, rawTyped, limit = 3)
+        val addCandidate = if (isStructuredInput) null else computeAddableWord(rawTyped, state)
         _uiState.value = state.copy(
             shiftState = nextShift,
             candidates = suggestions,
             addableWord = addCandidate
         )
+        refreshInlineContext()
     }
 
     private fun computeAddableWord(typed: String, state: KeyboardUiState): String? {
@@ -644,10 +869,12 @@ class KeyboardController(
     }
 
     private fun handlePunctuationInput(punct: String) {
-        commitComposingBuffer(applySofit = true)
+        val isStructuredPunct = punct in listOf("@", "/", ".", "-", "_")
+        commitComposingBuffer(applySofit = !isStructuredPunct)
         target.commitText(punct)
         lastCommittedSwipeWord = null
         _uiState.value = _uiState.value.copy(candidates = emptyList(), addableWord = null)
+        refreshInlineContext()
         if (punct in listOf(".", "!", "?", "؟")) {
             updateAutoCapitalization()
         }
@@ -683,6 +910,7 @@ class KeyboardController(
                     addableWord = computeAddableWord(rawTyped, curState)
                 )
             }
+            refreshInlineContext()
             return
         }
 
@@ -694,11 +922,13 @@ class KeyboardController(
                 target.deleteSurrounding(swiped.length)
                 lastCommittedSwipeWord = null
                 _uiState.value = _uiState.value.copy(candidates = emptyList())
+                refreshInlineContext()
                 return
             }
         }
         lastCommittedSwipeWord = null
         target.deleteSurrounding(1)
+        refreshInlineContext()
         updateAutoCapitalization()
     }
 
@@ -707,6 +937,7 @@ class KeyboardController(
         target.commitText(" ")
         lastCommittedSwipeWord = null
         _uiState.value = _uiState.value.copy(candidates = emptyList(), addableWord = null)
+        refreshInlineContext()
         updateAutoCapitalization()
     }
 
@@ -715,6 +946,7 @@ class KeyboardController(
         target.sendEnterOrAction()
         lastCommittedSwipeWord = null
         _uiState.value = _uiState.value.copy(candidates = emptyList(), addableWord = null)
+        refreshInlineContext()
         updateAutoCapitalization()
     }
 
@@ -755,6 +987,14 @@ class KeyboardController(
     private fun updateAutoCapitalization() {
         val state = _uiState.value
         if (!state.language.hasCase || state.shiftState == ShiftState.CAPS_LOCK) return
+        if (state.activeInputContext == InputFieldContext.EMAIL ||
+            state.activeInputContext == InputFieldContext.URL
+        ) {
+            if (state.shiftState == ShiftState.ONCE) {
+                _uiState.value = state.copy(shiftState = ShiftState.OFF)
+            }
+            return
+        }
         val before = target.textBeforeCursor(3)
         val shouldCap = before.isEmpty() ||
             before.endsWith("\n") ||
