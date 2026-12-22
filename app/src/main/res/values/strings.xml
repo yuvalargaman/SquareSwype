@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">SquareSwype</string>
+    <string name="ime_name">SquareSwype ClearFlow</string>
+    <string name="subtype_en_us">English (ClearFlow US)</string>
+    <string name="subtype_he_il">עברית (ClearFlow HE)</string>
+    <string name="subtype_ar">العربية (ClearFlow AR)</string>
+    <string name="subtype_de_de">Deutsch (ClearFlow DE)</string>
+    <string name="subtype_ru_ru">Русский (ClearFlow RU)</string>
+    <string name="subtype_fr_fr">Français (ClearFlow FR)</string>
+    <string name="subtype_es_es">Español (ClearFlow ES)</string>
+</resources>

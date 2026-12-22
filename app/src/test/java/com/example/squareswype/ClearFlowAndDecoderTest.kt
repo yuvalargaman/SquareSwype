@@ -1,0 +1,332 @@
+package com.example.squareswype
+
+import com.example.squareswype.data.ClearFlowLayouts
+import com.example.squareswype.data.KeyType
+import com.example.squareswype.data.KeyboardLanguage
+import com.example.squareswype.data.ScriptNormalizer
+import com.example.squareswype.engine.OfflineDictionary
+import com.example.squareswype.engine.Shark2Decoder
+import com.example.squareswype.engine.TracePoint
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ClearFlowAndDecoderTest {
+
+    @Test
+    fun clearFlowUsHasExact26LettersIn46664Grid() {
+        val spec = ClearFlowLayouts.forLanguage(KeyboardLanguage.ENGLISH)
+        val charRows = spec.rows.map { row ->
+            row.filter { it.type == KeyType.CHARACTER }.map { it.label }
+        }.filter { it.isNotEmpty() }
+        assertEquals(listOf(4, 6, 6, 6, 4), charRows.map { it.size })
+        assertTrue(spec.rows.last().any { it.type == KeyType.SPACE })
+        assertEquals(listOf("q", "w", "c", "j"), charRows[0])
+        assertEquals(listOf("y", "o", "h", "e", "v", "u"), charRows[1])
+        assertEquals(listOf("x", "r", "t", "a", "l", "b"), charRows[2])
+        assertEquals(listOf("f", "s", "i", "n", "d", "z"), charRows[3])
+        assertEquals(listOf("p", "m", "g", "k"), charRows[4])
+        val allChars = charRows.flatten().toSet()
+        assertEquals(('a'..'z').map { it.toString() }.toSet(), allChars)
+    }
+
+    @Test
+    fun clearFlowHeHasAll22BaseLettersAndLongPressSofit() {
+        val spec = ClearFlowLayouts.forLanguage(KeyboardLanguage.HEBREW)
+        val charRows = spec.rows.map { row ->
+            row.filter { it.type == KeyType.CHARACTER }
+        }.filter { it.isNotEmpty() }
+        assertEquals(listOf(4, 5, 5, 4, 4), charRows.map { it.size })
+        assertTrue(spec.rows.last().any { it.type == KeyType.SPACE })
+        val allLetters = charRows.flatten().map { it.label[0] }.toSet()
+        val expected22 = "אבגדהוזחטיכלמנסעפצקרשת".toSet()
+        assertEquals(expected22, allLetters)
+
+        val longPressChars = charRows.flatten().flatMap { it.longPressOptions }.toSet()
+        assertTrue(longPressChars.containsAll(listOf("ך", "ם", "ן", "ף", "ץ")))
+    }
+
+    @Test
+    fun clearFlowArHasAll30LettersIncludingTaaMarbutaAndAlifMaqsura() {
+        val spec = ClearFlowLayouts.forLanguage(KeyboardLanguage.ARABIC)
+        val charRows = spec.rows.map { row ->
+            row.filter { it.type == KeyType.CHARACTER }
+        }.filter { it.isNotEmpty() }
+        assertEquals(listOf(5, 7, 6, 7, 5), charRows.map { it.size })
+        assertTrue(spec.rows.last().any { it.type == KeyType.SPACE })
+        val allLetters = charRows.flatten().map { it.label[0] }.toSet()
+        val expected30 = "ابتثجحخدذرزسشصضطظعغفقكلمنهويىة".toSet()
+        assertEquals(expected30, allLetters)
+
+        val longPressChars = charRows.flatten().flatMap { it.longPressOptions }.toSet()
+        assertTrue(longPressChars.containsAll(listOf("أ", "إ", "آ", "ء", "ؤ", "ئ", "لا")))
+    }
+
+    @Test
+    fun scriptNormalizerHandlesHebrewSofitAndArabicHamza() {
+        assertEquals("שלומ", ScriptNormalizer.toSwipeKeySequence("שלום", KeyboardLanguage.HEBREW))
+        assertEquals("שלום", ScriptNormalizer.applyHebrewAutoSofit("שלומ"))
+        assertEquals("בוקר", ScriptNormalizer.applyHebrewAutoSofit("בוקר"))
+
+        assertEquals("اريد", ScriptNormalizer.toSwipeKeySequence("أريد", KeyboardLanguage.ARABIC))
+        assertEquals("الى", ScriptNormalizer.toSwipeKeySequence("إلى", KeyboardLanguage.ARABIC))
+        assertEquals("مساا", ScriptNormalizer.toSwipeKeySequence("مساء", KeyboardLanguage.ARABIC))
+    }
+
+    @Test
+    fun shark2DecodesEnglishHebrewAndArabicClearFlowSwipes() {
+        val dict = OfflineDictionary()
+        dict.loadEntries(
+            KeyboardLanguage.ENGLISH,
+            listOf("hello" to 5000, "world" to 4500, "clearflow" to 4000, "swipe" to 3800, "offline" to 3500)
+        )
+        dict.loadEntries(
+            KeyboardLanguage.HEBREW,
+            listOf("שלום" to 5000, "תודה" to 4500, "בוקר" to 4200, "מקלדת" to 3500, "עברית" to 3400)
+        )
+        dict.loadEntries(
+            KeyboardLanguage.ARABIC,
+            listOf("السلام" to 5000, "أريد" to 4600, "إلى" to 4400, "مرحبا" to 4200, "العربية" to 3500)
+        )
+
+        val decoder = Shark2Decoder(dict)
+
+        // English ClearFlow US swipe for "clearflow" with slight realistic finger jitter
+        val enTrace = buildSimulatedSwipe(KeyboardLanguage.ENGLISH, "clearflow", jitter = 0.015f)
+        val enRes = decoder.decode(KeyboardLanguage.ENGLISH, enTrace)
+        assertEquals("clearflow", enRes.firstOrNull()?.word)
+
+        // Hebrew ClearFlow-HE swipe over 22 base keys "שלומ" -> automatically restores Sofit "שלום"!
+        val heTrace = buildSimulatedSwipe(KeyboardLanguage.HEBREW, "שלומ", jitter = 0.015f)
+        val heRes = decoder.decode(KeyboardLanguage.HEBREW, heTrace)
+        assertEquals("שלום", heRes.firstOrNull()?.word)
+
+        // Arabic ClearFlow-AR swipe over "اريد" -> automatically restores Hamza "أريد"!
+        val arTrace1 = buildSimulatedSwipe(KeyboardLanguage.ARABIC, "اريد", jitter = 0.012f)
+        val arRes1 = decoder.decode(KeyboardLanguage.ARABIC, arTrace1)
+        assertEquals("أريد", arRes1.firstOrNull()?.word)
+
+        // Arabic ClearFlow-AR swipe over "السلام" (tests adjacent ال core!)
+        val arTrace2 = buildSimulatedSwipe(KeyboardLanguage.ARABIC, "السلام", jitter = 0.012f)
+        val arRes2 = decoder.decode(KeyboardLanguage.ARABIC, arTrace2)
+        assertEquals("السلام", arRes2.firstOrNull()?.word)
+    }
+
+    @Test
+    fun customWordsPersistReloadAndDecodeOnClearFlow() {
+        val tempFile = java.io.File.createTempFile("personal_dict_test", ".tsv")
+        try {
+            val writerDict = OfflineDictionary(tempFile)
+            val added = writerDict.addCustomWordsBatch(KeyboardLanguage.HEBREW, "אחושלוקי, סחטיין\nמגניבב")
+            assertEquals(3, added)
+            assertTrue(writerDict.containsWord(KeyboardLanguage.HEBREW, "אחושלוקי"))
+
+            // Simulate separate IME process reloading from disk
+            val imeDict = OfflineDictionary(tempFile)
+            assertTrue(imeDict.reloadPersonalWordsIfChanged())
+            assertTrue(imeDict.getPersonalWords(KeyboardLanguage.HEBREW).contains("אחושלוקי"))
+
+            val decoder = Shark2Decoder(imeDict)
+            val trace = buildSimulatedSwipe(KeyboardLanguage.HEBREW, "אחושלוקי", jitter = 0.01f)
+            assertEquals("אחושלוקי", decoder.decode(KeyboardLanguage.HEBREW, trace).firstOrNull()?.word)
+
+            assertTrue(imeDict.removePersonalWord(KeyboardLanguage.HEBREW, "אחושלוקי"))
+            assertTrue(!imeDict.containsWord(KeyboardLanguage.HEBREW, "אחושלוקי"))
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    @Test
+    fun expandedHebrewAssetContainsSlangAndLargeVocabulary() {
+        val assetFile = java.io.File("src/main/assets/dicts/he_dict.tsv")
+        assertTrue("Expected he_dict.tsv to exist", assetFile.exists())
+        val dict = OfflineDictionary()
+        assetFile.inputStream().use { dict.loadFromStream(KeyboardLanguage.HEBREW, it) }
+        assertTrue("Expected >4000 Hebrew words", dict.bundledWordCount(KeyboardLanguage.HEBREW) > 4000)
+
+        val slangWords = listOf("סבבה", "אחלה", "יאללה", "וואלה", "תכלס", "דוגרי", "פדיחה", "חבלז", "זורם", "סופש")
+        slangWords.forEach { w ->
+            assertTrue("Missing Hebrew slang word: $w", dict.containsWord(KeyboardLanguage.HEBREW, w))
+        }
+
+        // Verify SHARK2 decodes Hebrew slang against the full 5,600+ word dictionary!
+        val decoder = Shark2Decoder(dict)
+        val trace = buildSimulatedSwipe(KeyboardLanguage.HEBREW, "סבבה", jitter = 0.01f)
+        assertEquals("סבבה", decoder.decode(KeyboardLanguage.HEBREW, trace).firstOrNull()?.word)
+    }
+
+    @Test
+    fun extractLastWordSegmentHandlesEnglishHebrewArabicAndTrailingSpaces() {
+        assertEquals(
+            "world ",
+            com.example.squareswype.ime.KeyboardController.extractLastWordSegment("hello world ")
+        )
+        assertEquals(
+            "hello",
+            com.example.squareswype.ime.KeyboardController.extractLastWordSegment("hello")
+        )
+        assertEquals(
+            "סבבה ",
+            com.example.squareswype.ime.KeyboardController.extractLastWordSegment("שלום אחי סבבה ")
+        )
+        assertEquals(
+            "اليوم",
+            com.example.squareswype.ime.KeyboardController.extractLastWordSegment("السلام عليكم اليوم")
+        )
+        assertEquals(
+            "\n",
+            com.example.squareswype.ime.KeyboardController.extractLastWordSegment("line1\n")
+        )
+        assertEquals(
+            "",
+            com.example.squareswype.ime.KeyboardController.extractLastWordSegment("")
+        )
+    }
+
+    @Test
+    fun eachClearFlowLayoutHasExactlyOneLanguageSwitchButtonOnBottomRow() {
+        KeyboardLanguage.entries.forEach { lang ->
+            val spec = ClearFlowLayouts.forLanguage(lang)
+            val allLangKeys = spec.rows.flatten().filter { it.type == KeyType.LANGUAGE }
+            assertEquals("Expected single language button for $lang", 1, allLangKeys.size)
+            assertTrue(
+                "Expected language button on bottom row for $lang",
+                spec.rows.last().any { it.type == KeyType.LANGUAGE }
+            )
+        }
+    }
+
+    @Test
+    fun themesAndOneHandedModesRoundTripCleanly() {
+        com.example.squareswype.ui.theme.KeyboardThemeId.entries.forEach { theme ->
+            assertEquals(theme, com.example.squareswype.ui.theme.KeyboardThemeId.fromId(theme.id))
+        }
+        assertEquals(
+            com.example.squareswype.ui.theme.KeyboardThemeId.SYSTEM,
+            com.example.squareswype.ui.theme.KeyboardThemeId.fromId("unknown")
+        )
+        com.example.squareswype.data.OneHandedMode.entries.forEach { mode ->
+            assertEquals(mode, com.example.squareswype.data.OneHandedMode.fromId(mode.id))
+        }
+    }
+
+    @Test
+    fun hebrewShortWordAzVsAchAndDynamicLinkingPrefixesDecodeAccurately() {
+        val assetFile = java.io.File("src/main/assets/dicts/he_dict.tsv")
+        assertTrue(assetFile.exists())
+        val dict = OfflineDictionary()
+        assetFile.inputStream().use { dict.loadFromStream(KeyboardLanguage.HEBREW, it) }
+
+        // Add a brand-new custom word (not pre-prefixed) to prove dynamic אותיות קישור works on custom words too!
+        dict.addCustomWord(KeyboardLanguage.HEBREW, "פיצריה")
+
+        val decoder = Shark2Decoder(dict)
+
+        // Regression test: swiping א -> ז MUST produce "אז" (not "אח"), and א -> ח MUST produce "אח"
+        val azTrace = buildSimulatedSwipe(KeyboardLanguage.HEBREW, "אז", jitter = 0.008f)
+        assertEquals("אז", decoder.decode(KeyboardLanguage.HEBREW, azTrace).firstOrNull()?.word)
+
+        val achTrace = buildSimulatedSwipe(KeyboardLanguage.HEBREW, "אח", jitter = 0.008f)
+        assertEquals("אח", decoder.decode(KeyboardLanguage.HEBREW, achTrace).firstOrNull()?.word)
+
+        // Dynamic אותיות קישור (משה וכלב): single & compound prefixes on built-in & custom words
+        val veShwarma = buildSimulatedSwipe(KeyboardLanguage.HEBREW, "ושווארמה", jitter = 0.008f)
+        assertEquals("ושווארמה", decoder.decode(KeyboardLanguage.HEBREW, veShwarma).firstOrNull()?.word)
+
+        val ksheSababa = buildSimulatedSwipe(KeyboardLanguage.HEBREW, "כשסבבה", jitter = 0.008f)
+        assertEquals("כשסבבה", decoder.decode(KeyboardLanguage.HEBREW, ksheSababa).firstOrNull()?.word)
+
+        val lePizzeria = buildSimulatedSwipe(KeyboardLanguage.HEBREW, "לפיצריה", jitter = 0.008f)
+        assertEquals("לפיצריה", decoder.decode(KeyboardLanguage.HEBREW, lePizzeria).firstOrNull()?.word)
+
+        // Tap-typing prefix suggestions with אותיות קישור
+        val prefixSuggestions = dict.suggestPrefix(KeyboardLanguage.HEBREW, "כשסב", limit = 3)
+        assertTrue("Expected כשסבבה in suggestions: $prefixSuggestions", prefixSuggestions.contains("כשסבבה"))
+    }
+
+    @Test
+    fun germanRussianFrenchAndSpanishLayoutsAndSwipeDecodingWorkEndToEnd() {
+        // 1. German (26 letters + umlauts/ß on long-press + auto-restoration)
+        val deSpec = ClearFlowLayouts.forLanguage(KeyboardLanguage.GERMAN)
+        val deChars = deSpec.rows.flatten().filter { it.type == KeyType.CHARACTER }.map { it.label }.toSet()
+        assertEquals(('a'..'z').map { it.toString() }.toSet(), deChars)
+        assertTrue(deSpec.rows.last().any { it.type == KeyType.SPACE })
+
+        val deDict = OfflineDictionary()
+        java.io.File("src/main/assets/dicts/de_dict.tsv").inputStream().use {
+            deDict.loadFromStream(KeyboardLanguage.GERMAN, it)
+        }
+        val deDecoder = Shark2Decoder(deDict)
+        val uberTrace = buildSimulatedSwipe(KeyboardLanguage.GERMAN, "uber", jitter = 0.008f)
+        assertEquals("über", deDecoder.decode(KeyboardLanguage.GERMAN, uberTrace).firstOrNull()?.word)
+
+        // 2. Russian (31 Cyrillic letters + ё/ъ on long-press + auto-restoration)
+        val ruSpec = ClearFlowLayouts.forLanguage(KeyboardLanguage.RUSSIAN)
+        val ruChars = ruSpec.rows.flatten().filter { it.type == KeyType.CHARACTER }.map { it.label[0] }.toSet()
+        assertEquals("абвгдежзийклмнопрстуфхцчшщыьэюя".toSet(), ruChars)
+        val ruLongPress = ruSpec.rows.flatten().flatMap { it.longPressOptions }.toSet()
+        assertTrue(ruLongPress.containsAll(listOf("ё", "ъ")))
+
+        val ruDict = OfflineDictionary()
+        java.io.File("src/main/assets/dicts/ru_dict.tsv").inputStream().use {
+            ruDict.loadFromStream(KeyboardLanguage.RUSSIAN, it)
+        }
+        val ruDecoder = Shark2Decoder(ruDict)
+        val privetTrace = buildSimulatedSwipe(KeyboardLanguage.RUSSIAN, "привет", jitter = 0.008f)
+        assertEquals("привет", ruDecoder.decode(KeyboardLanguage.RUSSIAN, privetTrace).firstOrNull()?.word)
+
+        // 3. French (26 letters + accents/ç/œ auto-restoration)
+        val frSpec = ClearFlowLayouts.forLanguage(KeyboardLanguage.FRENCH)
+        val frChars = frSpec.rows.flatten().filter { it.type == KeyType.CHARACTER }.map { it.label }.toSet()
+        assertEquals(('a'..'z').map { it.toString() }.toSet(), frChars)
+
+        val frDict = OfflineDictionary()
+        java.io.File("src/main/assets/dicts/fr_dict.tsv").inputStream().use {
+            frDict.loadFromStream(KeyboardLanguage.FRENCH, it)
+        }
+        val frDecoder = Shark2Decoder(frDict)
+        val bonjourTrace = buildSimulatedSwipe(KeyboardLanguage.FRENCH, "bonjour", jitter = 0.008f)
+        assertEquals("bonjour", frDecoder.decode(KeyboardLanguage.FRENCH, bonjourTrace).firstOrNull()?.word)
+        val francaisTrace = buildSimulatedSwipe(KeyboardLanguage.FRENCH, "francais", jitter = 0.008f)
+        assertEquals("français", frDecoder.decode(KeyboardLanguage.FRENCH, francaisTrace).firstOrNull()?.word)
+
+        // 4. Spanish (27 letters incl. dedicated ñ + acute accent auto-restoration)
+        val esSpec = ClearFlowLayouts.forLanguage(KeyboardLanguage.SPANISH)
+        val esChars = esSpec.rows.flatten().filter { it.type == KeyType.CHARACTER }.map { it.label[0] }.toSet()
+        assertEquals("abcdefghijklmnñopqrstuvwxyz".toSet(), esChars)
+
+        val esDict = OfflineDictionary()
+        java.io.File("src/main/assets/dicts/es_dict.tsv").inputStream().use {
+            esDict.loadFromStream(KeyboardLanguage.SPANISH, it)
+        }
+        val esDecoder = Shark2Decoder(esDict)
+        val mananaTrace = buildSimulatedSwipe(KeyboardLanguage.SPANISH, "mañana", jitter = 0.008f)
+        assertEquals("mañana", esDecoder.decode(KeyboardLanguage.SPANISH, mananaTrace).firstOrNull()?.word)
+        val espanolTrace = buildSimulatedSwipe(KeyboardLanguage.SPANISH, "español", jitter = 0.008f)
+        assertEquals("español", esDecoder.decode(KeyboardLanguage.SPANISH, espanolTrace).firstOrNull()?.word)
+    }
+
+    private fun buildSimulatedSwipe(
+        language: KeyboardLanguage,
+        keySequence: String,
+        jitter: Float
+    ): List<TracePoint> {
+        val centers = ClearFlowLayouts.normalizedKeyCenters(language)
+        val raw = keySequence.mapNotNull { ch ->
+            centers[ch]?.let { (x, y) -> TracePoint(x, y) }
+        }
+        val pts = mutableListOf<TracePoint>()
+        for (i in 0 until raw.lastIndex) {
+            val a = raw[i]
+            val b = raw[i + 1]
+            for (step in 0..4) {
+                val t = step / 5f
+                val j = if (step % 2 == 0) jitter else -jitter
+                pts.add(TracePoint(a.x + t * (b.x - a.x) + j * 0.5f, a.y + t * (b.y - a.y) - j * 0.5f))
+            }
+        }
+        pts.add(raw.last())
+        return pts
+    }
+}
