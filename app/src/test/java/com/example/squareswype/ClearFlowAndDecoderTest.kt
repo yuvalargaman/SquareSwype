@@ -307,6 +307,28 @@ class ClearFlowAndDecoderTest {
         assertEquals("español", esDecoder.decode(KeyboardLanguage.SPANISH, espanolTrace).firstOrNull()?.word)
     }
 
+    @Test
+    fun resolveThemeFollowsSystemDarkLightAndLongPressDefaultsAreValid() {
+        val autoSettings = com.example.squareswype.data.KeyboardSettings(
+            followSystemDarkLight = true,
+            darkThemeId = com.example.squareswype.ui.theme.KeyboardThemeId.MIDNIGHT,
+            lightThemeId = com.example.squareswype.ui.theme.KeyboardThemeId.WARM_SAND,
+            themeId = com.example.squareswype.ui.theme.KeyboardThemeId.FOREST
+        )
+        assertEquals(com.example.squareswype.ui.theme.KeyboardThemeId.MIDNIGHT, autoSettings.resolveTheme(isSystemDark = true))
+        assertEquals(com.example.squareswype.ui.theme.KeyboardThemeId.WARM_SAND, autoSettings.resolveTheme(isSystemDark = false))
+
+        val fixedSettings = autoSettings.copy(followSystemDarkLight = false)
+        assertEquals(com.example.squareswype.ui.theme.KeyboardThemeId.FOREST, fixedSettings.resolveTheme(isSystemDark = true))
+        assertEquals(com.example.squareswype.ui.theme.KeyboardThemeId.FOREST, fixedSettings.resolveTheme(isSystemDark = false))
+
+        assertTrue(
+            autoSettings.longPressDurationMs in
+                com.example.squareswype.data.KeyboardPreferences.MIN_LONG_PRESS_MS..
+                com.example.squareswype.data.KeyboardPreferences.MAX_LONG_PRESS_MS
+        )
+    }
+
     private fun buildSimulatedSwipe(
         language: KeyboardLanguage,
         keySequence: String,

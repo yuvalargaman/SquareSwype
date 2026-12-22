@@ -6,6 +6,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
@@ -156,7 +157,8 @@ fun ClearFlowKeyboardRoot(
     onOpenAppSettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val palette = keyboardPaletteFor(uiState.settings.themeId)
+    val resolvedThemeId = uiState.settings.resolveTheme(isSystemInDarkTheme())
+    val palette = keyboardPaletteFor(resolvedThemeId)
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val effectiveOneHanded = if (isLandscape) OneHandedMode.OFF else uiState.settings.oneHandedMode
     val animatedWidthFraction by animateFloatAsState(
@@ -702,9 +704,10 @@ private fun ClearFlowKeyGrid(
                     var longPressJob: Job? = null
                     var repeatBkspJob: Job? = null
 
+                    val longPressMs = currentUiState.settings.longPressDurationMs.toLong()
                     if (hitKey != null && hitKey.longPressOptions.isNotEmpty()) {
                         longPressJob = scope.launch {
-                            delay(380L)
+                            delay(longPressMs)
                             if (!isSwiping) {
                                 popupKey = hitKey
                                 popupSelectedIndex = 0
@@ -712,7 +715,7 @@ private fun ClearFlowKeyGrid(
                         }
                     } else if (hitKey?.type == KeyType.BACKSPACE) {
                         repeatBkspJob = scope.launch {
-                            delay(420L)
+                            delay(longPressMs)
                             val interval = if (currentUiState.settings.holdBackspaceDeleteWords) 220L else 75L
                             while (!isBackspaceSwiping) {
                                 bkspHoldFired = true
@@ -722,7 +725,7 @@ private fun ClearFlowKeyGrid(
                         }
                     } else if (hitKey?.type == KeyType.SPACE) {
                         longPressJob = scope.launch {
-                            delay(480L)
+                            delay(longPressMs + 80L)
                             if (!isSwiping) {
                                 currentOnCycleLanguage()
                             }
@@ -1540,6 +1543,7 @@ private fun PreviewOneHandedAmoledHe() {
                 settings = KeyboardSettings(
                     oneHandedMode = OneHandedMode.RIGHT,
                     oneHandedWidthFraction = 0.78f,
+                    followSystemDarkLight = false,
                     themeId = KeyboardThemeId.AMOLED
                 )
             ),
@@ -1565,6 +1569,7 @@ private fun PreviewDaylightAr() {
                 language = KeyboardLanguage.ARABIC,
                 candidates = listOf("السلام", "اليوم", "العالم"),
                 settings = KeyboardSettings(
+                    followSystemDarkLight = false,
                     themeId = KeyboardThemeId.DAYLIGHT
                 )
             ),
@@ -1590,6 +1595,7 @@ private fun PreviewForestUs() {
                 language = KeyboardLanguage.ENGLISH,
                 candidates = listOf("clearflow", "clear", "clean"),
                 settings = KeyboardSettings(
+                    followSystemDarkLight = false,
                     themeId = KeyboardThemeId.FOREST
                 )
             ),

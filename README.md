@@ -34,9 +34,10 @@ Use **Settings → Active Languages** to toggle which languages cycle when tappi
 - **1-tap `Undo` chip** in the toolbar immediately restores swipe-deleted text.
 - Optional **Hold Backspace deletes whole words** toggle in **Settings**.
 
-### 4. Thumb-Key-Style One-Handed Mode & 6 Themes
+### 4. Thumb-Key-Style One-Handed Mode, Adaptive Themes & Long-Press Tuning
 - **One-Handed Mode**: 1-tap toolbar toggle docks the keyboard left or right (configurable **66%–90%** width, default **78%**) with live side-gutter buttons to **Expand (`⤢`)**, **Flip Side (`←`/`→`)**, and **Resize (`+`/`−`)**, plus a **Bottom Thumb Lift (`0–36 dp`)** slider and automatic full-width expansion in landscape.
-- **6 Keyboard Themes**: **System Dynamic** (Material You), **AMOLED Black**, **Midnight Indigo**, **Emerald Forest**, **Warm Sunset**, and **Crisp Daylight**.
+- **8 Keyboard Themes + System Dark/Light Auto-Switching**: **System Dynamic** (Material You), **AMOLED Black**, **Midnight Indigo**, **Emerald Forest**, **Warm Sunset**, **Crisp Daylight**, **Mint Light**, and **Warm Sand**. Enable **Auto-switch with System Dark / Light mode** to pick independent Dark and Light themes that follow Android's system appearance automatically.
+- **Configurable Long-Press Duration (`180–800 ms`)**: Tune popup, backspace-hold, and spacebar language-switch timing to Fast, Normal, or Relaxed in **Settings**.
 
 ### 5. Mandatory Local Clipboard & Strictly Offline Voice
 - **Local Clipboard Manager**: Inline keyboard drawer with history, **Pin/Unpin**, one-tap **Paste**, **Select All / Copy / Cut / Paste** quick actions, and Android `EXTRA_IS_SENSITIVE` protection so passwords and OTPs are never saved.

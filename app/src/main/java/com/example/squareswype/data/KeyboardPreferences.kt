@@ -31,9 +31,21 @@ data class KeyboardSettings(
     val oneHandedMode: OneHandedMode = OneHandedMode.OFF,
     val oneHandedWidthFraction: Float = 0.78f,
     val bottomLiftDp: Int = 0,
+    val longPressDurationMs: Int = 380,
+    val followSystemDarkLight: Boolean = true,
     val themeId: KeyboardThemeId = KeyboardThemeId.SYSTEM,
+    val darkThemeId: KeyboardThemeId = KeyboardThemeId.AMOLED,
+    val lightThemeId: KeyboardThemeId = KeyboardThemeId.DAYLIGHT,
     val localWhisperModelPath: String? = null
-)
+) {
+    fun resolveTheme(isSystemDark: Boolean): KeyboardThemeId {
+        return if (followSystemDarkLight) {
+            if (isSystemDark) darkThemeId else lightThemeId
+        } else {
+            themeId
+        }
+    }
+}
 
 /**
  * Strictly local, offline-only settings repository stored in private SharedPreferences.
@@ -134,9 +146,30 @@ class KeyboardPreferences(context: Context) {
         _settings.value = _settings.value.copy(bottomLiftDp = clamped)
     }
 
+    fun setLongPressDurationMs(durationMs: Int) {
+        val clamped = durationMs.coerceIn(MIN_LONG_PRESS_MS, MAX_LONG_PRESS_MS)
+        prefs.edit().putInt(KEY_LONG_PRESS_MS, clamped).apply()
+        _settings.value = _settings.value.copy(longPressDurationMs = clamped)
+    }
+
+    fun setFollowSystemDarkLight(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FOLLOW_SYSTEM_DARK_LIGHT, enabled).apply()
+        _settings.value = _settings.value.copy(followSystemDarkLight = enabled)
+    }
+
     fun setThemeId(themeId: KeyboardThemeId) {
         prefs.edit().putString(KEY_THEME_ID, themeId.id).apply()
         _settings.value = _settings.value.copy(themeId = themeId)
+    }
+
+    fun setDarkThemeId(themeId: KeyboardThemeId) {
+        prefs.edit().putString(KEY_DARK_THEME_ID, themeId.id).apply()
+        _settings.value = _settings.value.copy(darkThemeId = themeId)
+    }
+
+    fun setLightThemeId(themeId: KeyboardThemeId) {
+        prefs.edit().putString(KEY_LIGHT_THEME_ID, themeId.id).apply()
+        _settings.value = _settings.value.copy(lightThemeId = themeId)
     }
 
     fun setLocalWhisperModelPath(path: String?) {
@@ -170,12 +203,21 @@ class KeyboardPreferences(context: Context) {
             oneHandedMode = OneHandedMode.fromId(prefs.getString(KEY_ONE_HANDED_MODE, OneHandedMode.OFF.id)),
             oneHandedWidthFraction = prefs.getFloat(KEY_ONE_HANDED_WIDTH, 0.78f).coerceIn(0.66f, 0.90f),
             bottomLiftDp = prefs.getInt(KEY_BOTTOM_LIFT_DP, 0).coerceIn(0, 36),
+            longPressDurationMs = prefs.getInt(KEY_LONG_PRESS_MS, DEFAULT_LONG_PRESS_MS)
+                .coerceIn(MIN_LONG_PRESS_MS, MAX_LONG_PRESS_MS),
+            followSystemDarkLight = prefs.getBoolean(KEY_FOLLOW_SYSTEM_DARK_LIGHT, true),
             themeId = KeyboardThemeId.fromId(prefs.getString(KEY_THEME_ID, KeyboardThemeId.SYSTEM.id)),
+            darkThemeId = KeyboardThemeId.fromId(prefs.getString(KEY_DARK_THEME_ID, KeyboardThemeId.AMOLED.id)),
+            lightThemeId = KeyboardThemeId.fromId(prefs.getString(KEY_LIGHT_THEME_ID, KeyboardThemeId.DAYLIGHT.id)),
             localWhisperModelPath = prefs.getString(KEY_WHISPER_MODEL_PATH, null)
         )
     }
 
     companion object {
+        const val MIN_LONG_PRESS_MS = 180
+        const val MAX_LONG_PRESS_MS = 800
+        const val DEFAULT_LONG_PRESS_MS = 380
+
         private const val PREFS_NAME = "squareswype_offline_prefs"
         private const val KEY_LANGUAGE = "active_language"
         private const val KEY_ENABLED_LANGUAGES = "enabled_languages"
@@ -190,7 +232,11 @@ class KeyboardPreferences(context: Context) {
         private const val KEY_LAST_ONE_HANDED_SIDE = "last_one_handed_side"
         private const val KEY_ONE_HANDED_WIDTH = "one_handed_width"
         private const val KEY_BOTTOM_LIFT_DP = "bottom_lift_dp"
+        private const val KEY_LONG_PRESS_MS = "long_press_duration_ms"
+        private const val KEY_FOLLOW_SYSTEM_DARK_LIGHT = "follow_system_dark_light"
         private const val KEY_THEME_ID = "keyboard_theme_id"
+        private const val KEY_DARK_THEME_ID = "keyboard_dark_theme_id"
+        private const val KEY_LIGHT_THEME_ID = "keyboard_light_theme_id"
         private const val KEY_WHISPER_MODEL_PATH = "local_whisper_model_path"
     }
 }

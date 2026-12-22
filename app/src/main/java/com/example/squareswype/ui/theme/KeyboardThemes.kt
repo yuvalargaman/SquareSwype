@@ -52,6 +52,20 @@ enum class KeyboardThemeId(
         previewBg = Color(0xFFE7ECF2),
         previewKey = Color(0xFFFFFFFF),
         previewAccent = Color(0xFF2563EB)
+    ),
+    MINT_LIGHT(
+        id = "mint_light",
+        displayName = "Mint Light",
+        previewBg = Color(0xFFE6F4EE),
+        previewKey = Color(0xFFFFFFFF),
+        previewAccent = Color(0xFF059669)
+    ),
+    WARM_SAND(
+        id = "warm_sand",
+        displayName = "Warm Sand",
+        previewBg = Color(0xFFF3ECE4),
+        previewKey = Color(0xFFFFFBF7),
+        previewAccent = Color(0xFFEA580C)
     );
 
     companion object {
@@ -199,6 +213,46 @@ fun keyboardPaletteFor(themeId: KeyboardThemeId): KeyboardColorPalette {
             onAccentContainer = Color(0xFF1E3A8A),
             trailStart = Color(0xFF06B6D4),
             trailEnd = Color(0xFF2563EB),
+            danger = Color(0xFFDC2626),
+            onDanger = Color(0xFFFFFFFF),
+            dangerContainer = Color(0xFFFEE2E2),
+            onDangerContainer = Color(0xFF991B1B)
+        )
+
+        KeyboardThemeId.MINT_LIGHT -> KeyboardColorPalette(
+            background = Color(0xFFE6F4EE),
+            gutterBackground = Color(0xFFD7ECE3),
+            keySurface = Color(0xFFFFFFFF),
+            funcKeySurface = Color(0xFFCDE5DB),
+            spaceSurface = Color(0xFFF3FAF7),
+            keyText = Color(0xFF064E3B),
+            funcKeyText = Color(0xFF2E6F5E),
+            accent = Color(0xFF059669),
+            onAccent = Color(0xFFFFFFFF),
+            accentContainer = Color(0xFFD1FAE5),
+            onAccentContainer = Color(0xFF065F46),
+            trailStart = Color(0xFF14B8A6),
+            trailEnd = Color(0xFF059669),
+            danger = Color(0xFFDC2626),
+            onDanger = Color(0xFFFFFFFF),
+            dangerContainer = Color(0xFFFEE2E2),
+            onDangerContainer = Color(0xFF991B1B)
+        )
+
+        KeyboardThemeId.WARM_SAND -> KeyboardColorPalette(
+            background = Color(0xFFF3ECE4),
+            gutterBackground = Color(0xFFE9DFD3),
+            keySurface = Color(0xFFFFFBF7),
+            funcKeySurface = Color(0xFFE3D5C5),
+            spaceSurface = Color(0xFFFAF5EE),
+            keyText = Color(0xFF292524),
+            funcKeyText = Color(0xFF57534E),
+            accent = Color(0xFFEA580C),
+            onAccent = Color(0xFFFFFFFF),
+            accentContainer = Color(0xFFFFEDD5),
+            onAccentContainer = Color(0xFF9A3412),
+            trailStart = Color(0xFFF59E0B),
+            trailEnd = Color(0xFFEA580C),
             danger = Color(0xFFDC2626),
             onDanger = Color(0xFFFFFFFF),
             dangerContainer = Color(0xFFFEE2E2),

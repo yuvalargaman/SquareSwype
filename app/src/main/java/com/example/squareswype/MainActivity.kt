@@ -629,6 +629,18 @@ fun SquareSwypeApp() {
                         onThemeSelected = { themeId ->
                             sandboxController.setTheme(themeId)
                         },
+                        onFollowSystemDarkLightChanged = { enabled ->
+                            sandboxController.setFollowSystemDarkLight(enabled)
+                        },
+                        onDarkThemeSelected = { themeId ->
+                            sandboxController.setDarkTheme(themeId)
+                        },
+                        onLightThemeSelected = { themeId ->
+                            sandboxController.setLightTheme(themeId)
+                        },
+                        onLongPressDurationChanged = { ms ->
+                            sandboxController.setLongPressDurationMs(ms)
+                        },
                         onOneHandedModeSelected = { mode ->
                             sandboxController.setOneHandedMode(mode)
                         },
@@ -1161,6 +1173,10 @@ private fun SettingsAndVoiceScreen(
     onSwipeBackspaceDeleteChanged: (Boolean) -> Unit,
     onHoldBackspaceWordsChanged: (Boolean) -> Unit,
     onThemeSelected: (KeyboardThemeId) -> Unit,
+    onFollowSystemDarkLightChanged: (Boolean) -> Unit,
+    onDarkThemeSelected: (KeyboardThemeId) -> Unit,
+    onLightThemeSelected: (KeyboardThemeId) -> Unit,
+    onLongPressDurationChanged: (Int) -> Unit,
     onOneHandedModeSelected: (OneHandedMode) -> Unit,
     onOneHandedWidthChanged: (Float) -> Unit,
     onBottomLiftChanged: (Int) -> Unit,
@@ -1245,11 +1261,64 @@ private fun SettingsAndVoiceScreen(
 
         // Keyboard Themes Picker Card
         Card(modifier = Modifier.fillMaxWidth()) {
+            var editingDarkSlot by remember { mutableStateOf(true) }
+            val currentSelectedTheme = when {
+                !settings.followSystemDarkLight -> settings.themeId
+                editingDarkSlot -> settings.darkThemeId
+                else -> settings.lightThemeId
+            }
+
             Column(
                 modifier = Modifier.padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text("Keyboard Themes", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+
+                SettingToggleRow(
+                    label = "Auto-switch with System Dark / Light mode",
+                    checked = settings.followSystemDarkLight,
+                    onCheckedChange = onFollowSystemDarkLightChanged
+                )
+
+                if (settings.followSystemDarkLight) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (editingDarkSlot) {
+                            Button(
+                                onClick = { editingDarkSlot = true },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(vertical = 6.dp)
+                            ) {
+                                Text("Dark: ${settings.darkThemeId.displayName}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                            OutlinedButton(
+                                onClick = { editingDarkSlot = false },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(vertical = 6.dp)
+                            ) {
+                                Text("Light: ${settings.lightThemeId.displayName}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { editingDarkSlot = true },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(vertical = 6.dp)
+                            ) {
+                                Text("Dark: ${settings.darkThemeId.displayName}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                            Button(
+                                onClick = { editingDarkSlot = false },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(vertical = 6.dp)
+                            ) {
+                                Text("Light: ${settings.lightThemeId.displayName}", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        }
+                    }
+                }
+
                 val themeRows = KeyboardThemeId.entries.chunked(2)
                 themeRows.forEach { pair ->
                     Row(
@@ -1257,7 +1326,7 @@ private fun SettingsAndVoiceScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         pair.forEach { theme ->
-                            val selected = settings.themeId == theme
+                            val selected = currentSelectedTheme == theme
                             Surface(
                                 modifier = Modifier
                                     .weight(1f)
@@ -1268,7 +1337,13 @@ private fun SettingsAndVoiceScreen(
                                         else MaterialTheme.colorScheme.outlineVariant,
                                         shape = RoundedCornerShape(12.dp)
                                     )
-                                    .clickable { onThemeSelected(theme) },
+                                    .clickable {
+                                        when {
+                                            !settings.followSystemDarkLight -> onThemeSelected(theme)
+                                            editingDarkSlot -> onDarkThemeSelected(theme)
+                                            else -> onLightThemeSelected(theme)
+                                        }
+                                    },
                                 color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 shape = RoundedCornerShape(12.dp)
                             ) {
@@ -1277,7 +1352,6 @@ private fun SettingsAndVoiceScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    // Mini 3-swatch preview
                                     Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                                         Box(
                                             modifier = Modifier
@@ -1464,6 +1538,29 @@ private fun SettingsAndVoiceScreen(
                 SettingToggleRow("Local offline clipboard history", settings.clipboardHistoryEnabled, onClipboardHistoryChanged)
                 SettingToggleRow("Swipe left on Backspace to delete words", settings.swipeBackspaceDeleteEnabled, onSwipeBackspaceDeleteChanged)
                 SettingToggleRow("Hold Backspace deletes whole words", settings.holdBackspaceDeleteWords, onHoldBackspaceWordsChanged)
+
+                Spacer(modifier = Modifier.height(4.dp))
+                val paceLabel = when {
+                    settings.longPressDurationMs <= 260 -> "Fast"
+                    settings.longPressDurationMs <= 460 -> "Normal"
+                    else -> "Relaxed"
+                }
+                Text(
+                    text = "Long-Press Duration: ${settings.longPressDurationMs} ms ($paceLabel)",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                Slider(
+                    value = settings.longPressDurationMs.toFloat(),
+                    onValueChange = { raw ->
+                        val snapped = ((raw / 20f).toInt() * 20).coerceIn(
+                            com.example.squareswype.data.KeyboardPreferences.MIN_LONG_PRESS_MS,
+                            com.example.squareswype.data.KeyboardPreferences.MAX_LONG_PRESS_MS
+                        )
+                        onLongPressDurationChanged(snapped)
+                    },
+                    valueRange = com.example.squareswype.data.KeyboardPreferences.MIN_LONG_PRESS_MS.toFloat()..
+                        com.example.squareswype.data.KeyboardPreferences.MAX_LONG_PRESS_MS.toFloat()
+                )
 
                 HorizontalDivider(modifier = Modifier.padding(vertical = 6.dp))
 

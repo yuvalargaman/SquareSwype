@@ -254,6 +254,28 @@ class KeyboardController(
         )
     }
 
+    fun setFollowSystemDarkLight(enabled: Boolean) {
+        preferences.setFollowSystemDarkLight(enabled)
+        _uiState.value = _uiState.value.copy(settings = preferences.settings.value)
+    }
+
+    fun setDarkTheme(themeId: KeyboardThemeId) {
+        triggerHaptic()
+        preferences.setDarkThemeId(themeId)
+        _uiState.value = _uiState.value.copy(settings = preferences.settings.value)
+    }
+
+    fun setLightTheme(themeId: KeyboardThemeId) {
+        triggerHaptic()
+        preferences.setLightThemeId(themeId)
+        _uiState.value = _uiState.value.copy(settings = preferences.settings.value)
+    }
+
+    fun setLongPressDurationMs(durationMs: Int) {
+        preferences.setLongPressDurationMs(durationMs)
+        _uiState.value = _uiState.value.copy(settings = preferences.settings.value)
+    }
+
     fun setPanelMode(mode: KeyboardPanelMode) {
         triggerHaptic()
         if (mode != KeyboardPanelMode.VOICE) {
