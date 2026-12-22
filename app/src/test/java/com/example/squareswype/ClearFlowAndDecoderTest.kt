@@ -329,6 +329,23 @@ class ClearFlowAndDecoderTest {
         )
     }
 
+    @Test
+    fun symbolsPrimaryAndSecondaryContainPunctuationSpecialCharsAndArrows() {
+        KeyboardLanguage.entries.forEach { lang ->
+            val primaryLabels = ClearFlowLayouts.symbolsPrimary(lang).flatten().map { it.label }.toSet()
+            assertTrue("Expected digits in primary symbols for $lang", primaryLabels.containsAll(listOf("1", "5", "0")))
+            assertTrue("Expected =\\< switch in primary symbols for $lang", primaryLabels.contains("=\\<"))
+            assertTrue("Expected punctuation in primary symbols for $lang", primaryLabels.containsAll(listOf("@", "#", "!", ":", "=")))
+
+            val secondaryLabels = ClearFlowLayouts.symbolsSecondary(lang).flatten().map { it.label }.toSet()
+            assertTrue(
+                "Expected arrows in secondary symbols for $lang",
+                secondaryLabels.containsAll(listOf("←", "↑", "↓", "→", "↔", "↩"))
+            )
+            assertTrue("Expected 123 return key in secondary symbols for $lang", secondaryLabels.contains("123"))
+        }
+    }
+
     private fun buildSimulatedSwipe(
         language: KeyboardLanguage,
         keySequence: String,

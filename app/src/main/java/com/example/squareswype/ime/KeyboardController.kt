@@ -301,7 +301,7 @@ class KeyboardController(
             KeyType.BACKSPACE -> handleBackspace()
             KeyType.SPACE -> handleSpace()
             KeyType.ENTER -> handleEnter()
-            KeyType.SYMBOLS -> toggleSymbolsLayer()
+            KeyType.SYMBOLS -> handleSymbolsKey(key.id)
             KeyType.LANGUAGE -> cycleLanguage()
         }
     }
@@ -718,14 +718,19 @@ class KeyboardController(
         updateAutoCapitalization()
     }
 
-    private fun toggleSymbolsLayer() {
+    private fun handleSymbolsKey(keyId: String) {
         commitComposingBuffer(applySofit = true)
-        val nextLayer = when (_uiState.value.layer) {
-            KeyboardLayer.ALPHA -> KeyboardLayer.SYMBOLS_PRIMARY
-            KeyboardLayer.SYMBOLS_PRIMARY -> KeyboardLayer.SYMBOLS_SECONDARY
-            KeyboardLayer.SYMBOLS_SECONDARY -> KeyboardLayer.ALPHA
+        val nextLayer = when (keyId) {
+            "abc" -> KeyboardLayer.ALPHA
+            "sym_more" -> KeyboardLayer.SYMBOLS_SECONDARY
+            "sym_123" -> KeyboardLayer.SYMBOLS_PRIMARY
+            else -> when (_uiState.value.layer) {
+                KeyboardLayer.ALPHA -> KeyboardLayer.SYMBOLS_PRIMARY
+                KeyboardLayer.SYMBOLS_PRIMARY -> KeyboardLayer.SYMBOLS_SECONDARY
+                KeyboardLayer.SYMBOLS_SECONDARY -> KeyboardLayer.ALPHA
+            }
         }
-        _uiState.value = _uiState.value.copy(layer = nextLayer, candidates = emptyList())
+        _uiState.value = _uiState.value.copy(layer = nextLayer, candidates = emptyList(), addableWord = null)
     }
 
     fun switchBackToAlphaLayer() {

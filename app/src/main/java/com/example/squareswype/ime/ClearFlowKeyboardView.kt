@@ -921,22 +921,22 @@ private fun ClearFlowKeyGrid(
                 shadowElevation = 8.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     activeKey.longPressOptions.forEachIndexed { idx, opt ->
                         val highlighted = idx == popupSelectedIndex
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .clip(RoundedCornerShape(10.dp))
                                 .background(if (highlighted) palette.accent else Color.Transparent)
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                .padding(horizontal = 13.dp, vertical = 7.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = opt,
-                                style = MaterialTheme.typography.titleMedium,
+                                fontSize = 22.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (highlighted) palette.onAccent else palette.keyText
                             )
@@ -990,6 +990,8 @@ private fun ClearFlowKeyCap(
         key.label
     }
 
+    val hasHint = !key.hintLabel.isNullOrEmpty() && isChar
+
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(if (isCompactWidth) 8.dp else 10.dp),
@@ -997,15 +999,16 @@ private fun ClearFlowKeyCap(
         shadowElevation = if (isChar) 0.8.dp else 0.dp
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
-            if (!key.hintLabel.isNullOrEmpty() && isChar) {
+            if (hasHint) {
                 Text(
-                    text = key.hintLabel,
+                    text = key.hintLabel.orEmpty(),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 2.dp, end = if (isCompactWidth) 2.dp else 4.dp),
-                    fontSize = if (isCompactWidth) 8.sp else 9.sp,
-                    lineHeight = 10.sp,
-                    color = contentColor.copy(alpha = 0.48f)
+                        .padding(top = 2.dp, end = if (isCompactWidth) 3.dp else 5.dp),
+                    fontSize = if (isCompactWidth) 11.sp else 12.5.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = contentColor.copy(alpha = 0.72f)
                 )
             }
 
@@ -1061,12 +1064,14 @@ private fun ClearFlowKeyCap(
 
                 else -> Text(
                     text = displayLabel,
-                    modifier = Modifier.align(Alignment.Center),
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .padding(top = if (hasHint) 5.dp else 0.dp),
                     fontSize = when {
-                        !isChar && displayLabel.length > 2 -> if (isCompactWidth) 11.sp else 13.sp
-                        language == KeyboardLanguage.ARABIC && isChar -> if (isCompactWidth) 18.sp else 21.sp
-                        isChar -> if (isCompactWidth) 18.sp else 20.sp
-                        else -> if (isCompactWidth) 16.sp else 18.sp
+                        !isChar && displayLabel.length > 2 -> if (isCompactWidth) 12.sp else 14.sp
+                        language == KeyboardLanguage.ARABIC && isChar -> if (isCompactWidth) 20.sp else 24.sp
+                        isChar -> if (isCompactWidth) 20.sp else 23.sp
+                        else -> if (isCompactWidth) 17.sp else 20.sp
                     },
                     fontWeight = if (isChar) FontWeight.Medium else FontWeight.SemiBold,
                     color = contentColor
@@ -1571,6 +1576,58 @@ private fun PreviewDaylightAr() {
                 settings = KeyboardSettings(
                     followSystemDarkLight = false,
                     themeId = KeyboardThemeId.DAYLIGHT
+                )
+            ),
+            clips = emptyList(),
+            sensitiveClipSkipped = false,
+            voiceState = VoiceUiState.Idle,
+            onKeyTap = {}, onLongPressVariant = {}, onSwipeFinished = { _, _ -> },
+            onCandidateTapped = {}, onSelectLanguage = {}, onCycleLanguage = {},
+            onSwitchPanel = {}, onSwitchToAlpha = {}, onCopy = {}, onCut = {},
+            onPasteDirect = {}, onSelectAll = {}, onPasteClip = {}, onTogglePinClip = {},
+            onDeleteClip = {}, onClearUnpinnedClips = {}, onStartVoice = {}, onStopVoice = {},
+            onVoiceDeleteWord = {}, onVoiceCommitText = {}, onVoiceEnter = {}, onOpenAppSettings = {}
+        )
+    }
+}
+
+@Preview(name = "Symbols & Arrows View", showBackground = true, widthDp = 390)
+@Composable
+private fun PreviewSymbolsAndArrows() {
+    SquareSwypeTheme(darkTheme = true, dynamicColor = false) {
+        ClearFlowKeyboardRoot(
+            uiState = KeyboardUiState(
+                language = KeyboardLanguage.HEBREW,
+                layer = KeyboardLayer.SYMBOLS_SECONDARY,
+                settings = KeyboardSettings(
+                    followSystemDarkLight = false,
+                    themeId = KeyboardThemeId.MIDNIGHT
+                )
+            ),
+            clips = emptyList(),
+            sensitiveClipSkipped = false,
+            voiceState = VoiceUiState.Idle,
+            onKeyTap = {}, onLongPressVariant = {}, onSwipeFinished = { _, _ -> },
+            onCandidateTapped = {}, onSelectLanguage = {}, onCycleLanguage = {},
+            onSwitchPanel = {}, onSwitchToAlpha = {}, onCopy = {}, onCut = {},
+            onPasteDirect = {}, onSelectAll = {}, onPasteClip = {}, onTogglePinClip = {},
+            onDeleteClip = {}, onClearUnpinnedClips = {}, onStartVoice = {}, onStopVoice = {},
+            onVoiceDeleteWord = {}, onVoiceCommitText = {}, onVoiceEnter = {}, onOpenAppSettings = {}
+        )
+    }
+}
+
+@Preview(name = "Numbers & Punctuation View", showBackground = true, widthDp = 390)
+@Composable
+private fun PreviewNumbersAndPunctuation() {
+    SquareSwypeTheme(darkTheme = true, dynamicColor = false) {
+        ClearFlowKeyboardRoot(
+            uiState = KeyboardUiState(
+                language = KeyboardLanguage.ENGLISH,
+                layer = KeyboardLayer.SYMBOLS_PRIMARY,
+                settings = KeyboardSettings(
+                    followSystemDarkLight = false,
+                    themeId = KeyboardThemeId.AMOLED
                 )
             ),
             clips = emptyList(),
