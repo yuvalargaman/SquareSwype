@@ -23,7 +23,8 @@ data class KeySpec(
     val type: KeyType = KeyType.CHARACTER,
     val weight: Float = 1f,
     val longPressOptions: List<String> = emptyList(),
-    val hintLabel: String? = null
+    val hintLabel: String? = null,
+    val numberHint: String? = null
 )
 
 data class ClearFlowGridSpec(
@@ -47,14 +48,50 @@ object ClearFlowLayouts {
     private fun charKey(
         ch: String,
         longPress: List<String> = emptyList(),
+        hint: String? = null,
+        num: String? = null
+    ): KeySpec {
+        val mergedLongPress = buildList {
+            if (num != null && num !in longPress) add(num)
+            addAll(longPress)
+        }
+        val resolvedHint = hint ?: longPress.firstOrNull { it != num }
+        return KeySpec(
+            id = "char_$ch",
+            label = ch,
+            type = KeyType.CHARACTER,
+            weight = 1f,
+            longPressOptions = mergedLongPress,
+            hintLabel = resolvedHint,
+            numberHint = num
+        )
+    }
+
+    private fun numpadKey(
+        digit: String,
+        longPress: List<String> = emptyList(),
         hint: String? = longPress.firstOrNull()
     ) = KeySpec(
-        id = "char_$ch",
-        label = ch,
+        id = "num_$digit",
+        label = digit,
         type = KeyType.CHARACTER,
-        weight = 1f,
+        weight = 1.25f,
         longPressOptions = longPress,
         hintLabel = hint
+    )
+
+    private fun sideSymKey(
+        id: String,
+        label: String,
+        longPress: List<String> = emptyList(),
+        weight: Float = 0.92f
+    ) = KeySpec(
+        id = id,
+        label = label,
+        type = KeyType.PUNCTUATION,
+        weight = weight,
+        longPressOptions = longPress,
+        hintLabel = longPress.firstOrNull()
     )
 
     private fun funcKey(
@@ -80,19 +117,19 @@ object ClearFlowLayouts {
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.15f),
-                charKey("q", listOf("1")),
-                charKey("w", listOf("2")),
-                charKey("c", listOf("3", "ç")),
-                charKey("j", listOf("4")),
+                charKey("q", num = "1"),
+                charKey("w", num = "2"),
+                charKey("c", listOf("ç"), num = "3"),
+                charKey("j", num = "4"),
                 funcKey("bksp", "⌫", KeyType.BACKSPACE, weight = 1.15f)
             ),
             listOf(
-                charKey("y", listOf("5")),
-                charKey("o", listOf("6", "ó", "ö", "ô")),
-                charKey("h", listOf("7")),
-                charKey("e", listOf("8", "é", "è", "ê")),
-                charKey("v", listOf("9")),
-                charKey("u", listOf("0", "ú", "ü"))
+                charKey("y", num = "5"),
+                charKey("o", listOf("ó", "ö", "ô"), num = "6"),
+                charKey("h", num = "7"),
+                charKey("e", listOf("é", "è", "ê"), num = "8"),
+                charKey("v", num = "9"),
+                charKey("u", listOf("ú", "ü"), num = "0")
             ),
             listOf(
                 charKey("x", listOf("@")),
@@ -136,21 +173,21 @@ object ClearFlowLayouts {
         rows = listOf(
             listOf(
                 funcKey("punct_top", "?", KeyType.PUNCTUATION, weight = 1.05f, longPress = listOf("!", "׳", "״", "-")),
-                charKey("ש", listOf("1", "שׁ", "שׂ")),
-                charKey("ב", listOf("2")),
-                charKey("נ", listOf("ן", "3"), hint = "ן"),
-                charKey("פ", listOf("ף", "4"), hint = "ף"),
+                charKey("ש", listOf("שׁ", "שׂ"), num = "1"),
+                charKey("ב", num = "2"),
+                charKey("נ", listOf("ן"), hint = "ן", num = "3"),
+                charKey("פ", listOf("ף"), hint = "ף", num = "4"),
                 funcKey("bksp", "⌫", KeyType.BACKSPACE, weight = 1.05f)
             ),
             listOf(
-                charKey("ת", listOf("5")),
-                charKey("ע", listOf("6")),
-                charKey("י", listOf("7", "ײ")),
-                charKey("ט", listOf("8")),
-                charKey("ג", listOf("9", "ג׳"))
+                charKey("ת", num = "5"),
+                charKey("ע", num = "6"),
+                charKey("י", listOf("ײ"), num = "7"),
+                charKey("ט", num = "8"),
+                charKey("ג", listOf("ג׳"), num = "9")
             ),
             listOf(
-                charKey("ק", listOf("0")),
+                charKey("ק", num = "0"),
                 charKey("ו", listOf("װ", "ױ")),
                 charKey("מ", listOf("ם"), hint = "ם"),
                 charKey("ל", listOf("-")),
@@ -188,19 +225,19 @@ object ClearFlowLayouts {
         rows = listOf(
             listOf(
                 funcKey("punct_top", "؟", KeyType.PUNCTUATION, weight = 1.05f, longPress = listOf("!", "،", "؛", "-")),
-                charKey("ش", listOf("1", "١")),
-                charKey("ة", listOf("2", "٢", "ه")),
-                charKey("س", listOf("3", "٣")),
-                charKey("خ", listOf("4", "٤")),
-                charKey("ر", listOf("5", "٥")),
+                charKey("ش", listOf("١"), num = "1"),
+                charKey("ة", listOf("ه", "٢"), hint = "ه", num = "2"),
+                charKey("س", listOf("٣"), num = "3"),
+                charKey("خ", listOf("٤"), num = "4"),
+                charKey("ر", listOf("٥"), num = "5"),
                 funcKey("bksp", "⌫", KeyType.BACKSPACE, weight = 1.05f)
             ),
             listOf(
-                charKey("ظ", listOf("6", "٦")),
-                charKey("ك", listOf("7", "٧")),
-                charKey("م", listOf("8", "٨")),
-                charKey("ع", listOf("9", "٩")),
-                charKey("ف", listOf("0", "٠")),
+                charKey("ظ", listOf("٦"), num = "6"),
+                charKey("ك", listOf("٧"), num = "7"),
+                charKey("م", listOf("٨"), num = "8"),
+                charKey("ع", listOf("٩"), num = "9"),
+                charKey("ف", listOf("٠"), num = "0"),
                 charKey("ح", listOf("َ")),
                 charKey("ص", listOf("ُ"))
             ),
@@ -248,19 +285,19 @@ object ClearFlowLayouts {
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.15f),
-                charKey("k", listOf("1")),
-                charKey("o", listOf("ö", "2", "ô"), hint = "ö"),
-                charKey("t", listOf("3")),
-                charKey("v", listOf("4")),
+                charKey("k", num = "1"),
+                charKey("o", listOf("ö", "ô"), hint = "ö", num = "2"),
+                charKey("t", num = "3"),
+                charKey("v", num = "4"),
                 funcKey("bksp", "⌫", KeyType.BACKSPACE, weight = 1.15f)
             ),
             listOf(
-                charKey("f", listOf("5")),
-                charKey("l", listOf("6")),
-                charKey("r", listOf("7")),
-                charKey("a", listOf("ä", "8", "à"), hint = "ä"),
-                charKey("s", listOf("ß", "9", "$"), hint = "ß"),
-                charKey("p", listOf("0"))
+                charKey("f", num = "5"),
+                charKey("l", num = "6"),
+                charKey("r", num = "7"),
+                charKey("a", listOf("ä", "à"), hint = "ä", num = "8"),
+                charKey("s", listOf("ß", "$"), hint = "ß", num = "9"),
+                charKey("p", num = "0")
             ),
             listOf(
                 charKey("z", listOf("@")),
@@ -304,19 +341,19 @@ object ClearFlowLayouts {
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.05f),
-                charKey("х", listOf("1")),
-                charKey("з", listOf("2")),
-                charKey("д", listOf("3")),
-                charKey("м", listOf("4")),
-                charKey("э", listOf("5")),
+                charKey("х", num = "1"),
+                charKey("з", num = "2"),
+                charKey("д", num = "3"),
+                charKey("м", num = "4"),
+                charKey("э", num = "5"),
                 funcKey("bksp", "⌫", KeyType.BACKSPACE, weight = 1.05f)
             ),
             listOf(
-                charKey("г", listOf("6")),
-                charKey("к", listOf("7")),
-                charKey("а", listOf("8")),
-                charKey("н", listOf("9")),
-                charKey("и", listOf("0")),
+                charKey("г", num = "6"),
+                charKey("к", num = "7"),
+                charKey("а", num = "8"),
+                charKey("н", num = "9"),
+                charKey("и", num = "0"),
                 charKey("й", listOf("-")),
                 charKey("ц", listOf(":"))
             ),
@@ -365,19 +402,19 @@ object ClearFlowLayouts {
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.15f),
-                charKey("z", listOf("1")),
-                charKey("q", listOf("2")),
-                charKey("d", listOf("3")),
-                charKey("w", listOf("4")),
+                charKey("z", num = "1"),
+                charKey("q", num = "2"),
+                charKey("d", num = "3"),
+                charKey("w", num = "4"),
                 funcKey("bksp", "⌫", KeyType.BACKSPACE, weight = 1.15f)
             ),
             listOf(
-                charKey("x", listOf("5")),
-                charKey("n", listOf("6")),
-                charKey("u", listOf("ù", "û", "ü", "7"), hint = "ù"),
-                charKey("s", listOf("8")),
-                charKey("m", listOf("9")),
-                charKey("y", listOf("ÿ", "0"))
+                charKey("x", num = "5"),
+                charKey("n", num = "6"),
+                charKey("u", listOf("ù", "û", "ü"), hint = "ù", num = "7"),
+                charKey("s", num = "8"),
+                charKey("m", num = "9"),
+                charKey("y", listOf("ÿ"), num = "0")
             ),
             listOf(
                 charKey("j", listOf("@")),
@@ -421,19 +458,19 @@ object ClearFlowLayouts {
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.05f),
-                charKey("f", listOf("1")),
-                charKey("g", listOf("2")),
-                charKey("c", listOf("3")),
-                charKey("h", listOf("4")),
-                charKey("y", listOf("5")),
+                charKey("f", num = "1"),
+                charKey("g", num = "2"),
+                charKey("c", num = "3"),
+                charKey("h", num = "4"),
+                charKey("y", num = "5"),
                 funcKey("bksp", "⌫", KeyType.BACKSPACE, weight = 1.05f)
             ),
             listOf(
-                charKey("q", listOf("6")),
-                charKey("u", listOf("ú", "ü", "7"), hint = "ú"),
-                charKey("s", listOf("8")),
-                charKey("o", listOf("ó", "9"), hint = "ó"),
-                charKey("p", listOf("0")),
+                charKey("q", num = "6"),
+                charKey("u", listOf("ú", "ü"), hint = "ú", num = "7"),
+                charKey("s", num = "8"),
+                charKey("o", listOf("ó"), hint = "ó", num = "9"),
+                charKey("p", num = "0"),
                 charKey("ñ", listOf("¿", "¡"), hint = "¿")
             ),
             listOf(
@@ -479,10 +516,13 @@ object ClearFlowLayouts {
         KeyboardLanguage.SPANISH -> spanishClearFlow
     }
 
+    /**
+     * Classic 3x4 Telephone/Calculator Numpad (1-2-3 / 4-5-6 / 7-8-9 / ,-0-.)
+     * flanked by math & quick punctuation columns, with 1-tap `=\<` jump to full Symbols & Arrows.
+     */
     fun symbolsPrimary(language: KeyboardLanguage): List<List<KeySpec>> {
         val comma = if (language == KeyboardLanguage.ARABIC) "،" else ","
         val qmark = if (language == KeyboardLanguage.ARABIC) "؟" else "?"
-        val semi = if (language == KeyboardLanguage.ARABIC) "؛" else ";"
         val currency = when (language) {
             KeyboardLanguage.HEBREW -> "₪"
             KeyboardLanguage.ARABIC -> "$"
@@ -490,68 +530,52 @@ object ClearFlowLayouts {
             KeyboardLanguage.RUSSIAN -> "₽"
             KeyboardLanguage.ENGLISH -> "$"
         }
-        val exclLong = if (language == KeyboardLanguage.SPANISH) listOf("¡", "‼", "‽") else listOf("¡", "‽")
-        val qLong = when (language) {
-            KeyboardLanguage.SPANISH -> listOf("¿", "؟", "‽")
-            KeyboardLanguage.ARABIC -> listOf("?", "¿", "؛")
-            else -> listOf("¿", "؟", "‽")
-        }
+        val otherCurrencies = listOf("$", "€", "£", "₪", "₽", "¥").filter { it != currency }
         return listOf(
             listOf(
-                charKey("1", listOf("١", "¹", "½")),
-                charKey("2", listOf("٢", "²", "⅔")),
-                charKey("3", listOf("٣", "³", "¾")),
-                charKey("4", listOf("٤", "⁴")),
-                charKey("5", listOf("٥", "⁵")),
-                funcKey("bksp", "⌫", KeyType.BACKSPACE, weight = 1.15f)
+                sideSymKey("np_plus", "+", listOf("±", "#")),
+                numpadKey("1", listOf("١", "¹", "½"), hint = if (language == KeyboardLanguage.ARABIC) "١" else null),
+                numpadKey("2", listOf("٢", "²", "⅔"), hint = if (language == KeyboardLanguage.ARABIC) "٢" else null),
+                numpadKey("3", listOf("٣", "³", "¾"), hint = if (language == KeyboardLanguage.ARABIC) "٣" else null),
+                funcKey("bksp", "⌫", KeyType.BACKSPACE, weight = 0.95f)
             ),
             listOf(
-                charKey("6", listOf("٦")),
-                charKey("7", listOf("٧")),
-                charKey("8", listOf("٨")),
-                charKey("9", listOf("٩")),
-                charKey("0", listOf("٠", "°", "∅")),
-                charKey(
-                    currency,
-                    listOf("$", "€", "£", "₪", "₽", "¥").filter { it != currency },
-                    hint = if (currency == "$") "€" else "$"
-                )
+                sideSymKey("np_minus", "-", listOf("—", "–", "_")),
+                numpadKey("4", listOf("٤", "⁴"), hint = if (language == KeyboardLanguage.ARABIC) "٤" else null),
+                numpadKey("5", listOf("٥", "⁵"), hint = if (language == KeyboardLanguage.ARABIC) "٥" else null),
+                numpadKey("6", listOf("٦"), hint = if (language == KeyboardLanguage.ARABIC) "٦" else null),
+                sideSymKey("np_slash", "/", listOf("\\", "|", "÷"), weight = 0.95f)
             ),
             listOf(
-                charKey("@", listOf("©", "®")),
-                charKey("#", listOf("№", "§")),
-                charKey("_", listOf("—", "–")),
-                charKey("&", listOf("%", "‰")),
-                charKey("-", listOf("–", "—", "±")),
-                charKey("+", listOf("±", "×", "÷", "="))
+                sideSymKey("np_star", "*", listOf("×", "@", "#")),
+                numpadKey("7", listOf("٧"), hint = if (language == KeyboardLanguage.ARABIC) "٧" else null),
+                numpadKey("8", listOf("٨"), hint = if (language == KeyboardLanguage.ARABIC) "٨" else null),
+                numpadKey("9", listOf("٩"), hint = if (language == KeyboardLanguage.ARABIC) "٩" else null),
+                sideSymKey("np_pct", "%", listOf(currency) + otherCurrencies, weight = 0.95f)
             ),
             listOf(
-                charKey("(", listOf("[", "{", "<", "«")),
-                charKey(")", listOf("]", "}", ">", "»")),
-                charKey("/", listOf("\\", "|", "÷")),
-                charKey("*", listOf("×", "•", "★")),
-                charKey("\"", listOf("„", "“", "«", "»")),
-                charKey("'", listOf("`", "׳", "״", "’"))
+                funcKey("sym_more", "=\\<", KeyType.SYMBOLS, weight = 0.92f),
+                sideSymKey("np_comma", comma, listOf(":", ";", "(", ")"), weight = 1.25f),
+                numpadKey("0", listOf("+", "°", "٠"), hint = "+"),
+                sideSymKey("np_dot", ".", listOf("…", "!", qmark), weight = 1.25f),
+                sideSymKey("np_eq", "=", listOf("≠", "≈", "≤", "≥"), weight = 0.95f)
             ),
             listOf(
-                funcKey("sym_more", "=\\<", KeyType.SYMBOLS, weight = 1.15f),
-                charKey("!", exclLong),
-                charKey(qmark, qLong),
-                charKey(":", listOf("…", "::")),
-                charKey(semi, listOf(",", "،")),
-                charKey("=", listOf("≠", "≈", "≤", "≥"))
-            ),
-            listOf(
-                funcKey("abc", "ABC", KeyType.SYMBOLS, weight = 1.2f),
-                charKey(comma, listOf("،", "׳")),
-                funcKey("space_sym", language.nativeName, KeyType.SPACE, weight = 2.6f),
-                charKey(".", listOf("…", "•")),
-                funcKey("enter", "↵", KeyType.ENTER, weight = 1.3f)
+                funcKey("abc", "ABC", KeyType.SYMBOLS, weight = 1.05f),
+                sideSymKey("np_at", "@", listOf("#", "&", currency), weight = 0.85f),
+                funcKey("space_sym", language.nativeName, KeyType.SPACE, weight = 2.0f),
+                sideSymKey("np_q", qmark, listOf("!", "¿", "¡", "\"", "'"), weight = 0.85f),
+                funcKey("enter", "↵", KeyType.ENTER, weight = 1.15f)
             )
         )
     }
 
+    /**
+     * Full Punctuation, Language Special Characters, Math Symbols & Arrows view (`=\<`).
+     */
     fun symbolsSecondary(language: KeyboardLanguage): List<List<KeySpec>> {
+        val qmark = if (language == KeyboardLanguage.ARABIC) "؟" else "?"
+        val semi = if (language == KeyboardLanguage.ARABIC) "؛" else ";"
         val specialRow = when (language) {
             KeyboardLanguage.HEBREW -> listOf(
                 charKey("ך"), charKey("ם"), charKey("ן"), charKey("ף"), charKey("ץ"), charKey("׳", listOf("״"))
@@ -572,7 +596,7 @@ object ClearFlowLayouts {
                 charKey("ё"), charKey("ъ"), charKey("₽"), charKey("«"), charKey("»"), charKey("—")
             )
             KeyboardLanguage.ENGLISH -> listOf(
-                charKey("€"), charKey("£"), charKey("¥"), charKey("₪"), charKey("°"), charKey("π")
+                charKey("$", listOf("¢")), charKey("€"), charKey("£"), charKey("₪"), charKey("¥"), charKey("°", listOf("℃", "℉"))
             )
         }
         return listOf(
@@ -586,34 +610,35 @@ object ClearFlowLayouts {
                 charKey("↩", listOf("↪", "↻", "↺"))
             ),
             listOf(
-                charKey("[", listOf("«")),
-                charKey("]", listOf("»")),
-                charKey("{", listOf("⟨")),
-                charKey("}", listOf("⟩")),
-                charKey("<", listOf("≤", "«")),
-                charKey(">", listOf("≥", "»"))
+                charKey("@", listOf("©", "®", "™")),
+                charKey("#", listOf("№", "§")),
+                charKey("&", listOf("%", "‰")),
+                charKey("_", listOf("—", "–")),
+                charKey("\"", listOf("„", "“", "«", "»")),
+                charKey("'", listOf("`", "’", "׳", "״"))
             ),
             listOf(
-                charKey("%", listOf("‰")),
-                charKey("^", listOf("√", "∞")),
-                charKey("~", listOf("≈", "≠")),
-                charKey("\\", listOf("/")),
-                charKey("|", listOf("¦", "‖")),
-                charKey("`", listOf("´", "¨"))
+                charKey("(", listOf("«")),
+                charKey(")", listOf("»")),
+                charKey("[", listOf("{", "⟨")),
+                charKey("]", listOf("}", "⟩")),
+                charKey("<", listOf("≤", "{")),
+                charKey(">", listOf("≥", "}"))
             ),
             listOf(
                 funcKey("sym_123", "123", KeyType.SYMBOLS, weight = 1.15f),
-                charKey("•", listOf("◦", "▪", "★")),
-                charKey("°", listOf("℃", "℉")),
-                charKey("±", listOf("×", "÷", "√")),
-                charKey("©", listOf("®", "™", "§")),
-                charKey("…", listOf("—", "–", "✓", "✗"))
+                charKey("!", listOf("¡", "‼")),
+                charKey(qmark, listOf("¿", "؟", "?")),
+                charKey(":", listOf("…")),
+                charKey(semi, listOf(",", "،")),
+                charKey("~", listOf("≈", "≠", "±", "√")),
+                charKey("|", listOf("\\", "^", "•", "✓"))
             ),
             listOf(
                 funcKey("abc", "ABC", KeyType.SYMBOLS, weight = 1.2f),
                 funcKey("lang_sym2", "🌐", KeyType.LANGUAGE, weight = 0.9f),
                 funcKey("space_sym2", language.nativeName, KeyType.SPACE, weight = 2.6f),
-                charKey("—", listOf("–", "…")),
+                charKey("\\", listOf("/", "|", "—")),
                 funcKey("enter", "↵", KeyType.ENTER, weight = 1.3f)
             )
         )

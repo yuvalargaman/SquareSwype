@@ -990,21 +990,38 @@ private fun ClearFlowKeyCap(
         key.label
     }
 
-    val hasHint = !key.hintLabel.isNullOrEmpty() && isChar
+    val hasNumberHint = !key.numberHint.isNullOrEmpty() && isChar
+    val hasHint = !key.hintLabel.isNullOrEmpty() && (isChar || key.type == KeyType.PUNCTUATION)
+    val isNumpadDigit = key.id.startsWith("num_")
 
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(if (isCompactWidth) 8.dp else 10.dp),
         color = containerColor,
-        shadowElevation = if (isChar) 0.8.dp else 0.dp
+        shadowElevation = if (isChar) 1.dp else 0.dp
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
+            // Dedicated TOP-LEFT number hint on main keyboard so 1-0 are ALWAYS clear and unobstructed
+            if (hasNumberHint) {
+                Text(
+                    text = key.numberHint.orEmpty(),
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(top = 2.dp, start = if (isCompactWidth) 4.dp else 6.dp),
+                    fontSize = if (isCompactWidth) 11.sp else 12.5.sp,
+                    lineHeight = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.accent.copy(alpha = 0.9f)
+                )
+            }
+
+            // Dedicated TOP-RIGHT alternative character hint (Sofit, Hamza, umlaut, accent, symbol)
             if (hasHint) {
                 Text(
                     text = key.hintLabel.orEmpty(),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
-                        .padding(top = 2.dp, end = if (isCompactWidth) 3.dp else 5.dp),
+                        .padding(top = 2.dp, end = if (isCompactWidth) 4.dp else 6.dp),
                     fontSize = if (isCompactWidth) 11.sp else 12.5.sp,
                     lineHeight = 13.sp,
                     fontWeight = FontWeight.Medium,
@@ -1066,14 +1083,19 @@ private fun ClearFlowKeyCap(
                     text = displayLabel,
                     modifier = Modifier
                         .align(Alignment.Center)
-                        .padding(top = if (hasHint) 5.dp else 0.dp),
+                        .padding(top = if (hasHint || hasNumberHint) 6.dp else 0.dp),
                     fontSize = when {
+                        isNumpadDigit -> if (isCompactWidth) 23.sp else 27.sp
                         !isChar && displayLabel.length > 2 -> if (isCompactWidth) 12.sp else 14.sp
                         language == KeyboardLanguage.ARABIC && isChar -> if (isCompactWidth) 20.sp else 24.sp
                         isChar -> if (isCompactWidth) 20.sp else 23.sp
-                        else -> if (isCompactWidth) 17.sp else 20.sp
+                        else -> if (isCompactWidth) 18.sp else 21.sp
                     },
-                    fontWeight = if (isChar) FontWeight.Medium else FontWeight.SemiBold,
+                    fontWeight = when {
+                        isNumpadDigit -> FontWeight.SemiBold
+                        isChar -> FontWeight.Medium
+                        else -> FontWeight.SemiBold
+                    },
                     color = contentColor
                 )
             }

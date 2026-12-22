@@ -330,18 +330,29 @@ class ClearFlowAndDecoderTest {
     }
 
     @Test
-    fun symbolsPrimaryAndSecondaryContainPunctuationSpecialCharsAndArrows() {
+    fun symbolsPrimaryIsTrue3x4NumpadAndMainLayoutsShowAll10NumberHints() {
         KeyboardLanguage.entries.forEach { lang ->
-            val primaryLabels = ClearFlowLayouts.symbolsPrimary(lang).flatten().map { it.label }.toSet()
-            assertTrue("Expected digits in primary symbols for $lang", primaryLabels.containsAll(listOf("1", "5", "0")))
-            assertTrue("Expected =\\< switch in primary symbols for $lang", primaryLabels.contains("=\\<"))
-            assertTrue("Expected punctuation in primary symbols for $lang", primaryLabels.containsAll(listOf("@", "#", "!", ":", "=")))
+            // Every main ClearFlow layout must clearly display all 10 digits 0..9 as unobstructed numberHints
+            val mainNumHints = ClearFlowLayouts.forLanguage(lang).rows.flatten()
+                .mapNotNull { it.numberHint }
+                .toSet()
+            assertEquals("Expected all 10 digits 0..9 on main keyboard for $lang", ('0'..'9').map { it.toString() }.toSet(), mainNumHints)
 
+            // Primary symbols page must be a true 3x4 numpad (1-2-3 / 4-5-6 / 7-8-9 / ,-0-.)
+            val numpadRows = ClearFlowLayouts.symbolsPrimary(lang)
+            assertEquals(listOf("1", "2", "3"), numpadRows[0].filter { it.id.startsWith("num_") }.map { it.label })
+            assertEquals(listOf("4", "5", "6"), numpadRows[1].filter { it.id.startsWith("num_") }.map { it.label })
+            assertEquals(listOf("7", "8", "9"), numpadRows[2].filter { it.id.startsWith("num_") }.map { it.label })
+            assertEquals(listOf("0"), numpadRows[3].filter { it.id.startsWith("num_") }.map { it.label })
+            assertTrue("Expected =\\< switch on numpad for $lang", numpadRows.flatten().any { it.label == "=\\<" })
+
+            // Secondary symbols page must contain punctuation, special chars, and all 6 arrows
             val secondaryLabels = ClearFlowLayouts.symbolsSecondary(lang).flatten().map { it.label }.toSet()
             assertTrue(
                 "Expected arrows in secondary symbols for $lang",
                 secondaryLabels.containsAll(listOf("←", "↑", "↓", "→", "↔", "↩"))
             )
+            assertTrue("Expected punctuation in secondary symbols for $lang", secondaryLabels.containsAll(listOf("@", "#", "!", ":", "(", ")")))
             assertTrue("Expected 123 return key in secondary symbols for $lang", secondaryLabels.contains("123"))
         }
     }
