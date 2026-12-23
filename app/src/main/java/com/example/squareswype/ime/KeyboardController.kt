@@ -9,6 +9,7 @@ import android.view.inputmethod.InputConnection
 import com.example.squareswype.MainActivity
 import com.example.squareswype.clipboard.ClipboardClip
 import com.example.squareswype.clipboard.LocalClipboardManager
+import com.example.squareswype.data.CoreKeyHighlightStyle
 import com.example.squareswype.data.InputContextDetector
 import com.example.squareswype.data.InputFieldContext
 import com.example.squareswype.data.KeySpec
@@ -422,6 +423,15 @@ class KeyboardController(
     fun setMultiTapSpacePunctuation(enabled: Boolean) {
         preferences.setMultiTapSpacePunctuation(enabled)
         _uiState.value = _uiState.value.copy(settings = preferences.settings.value)
+    }
+
+    fun setCoreKeyHighlightStyle(style: CoreKeyHighlightStyle) {
+        triggerHaptic()
+        preferences.setCoreKeyHighlightStyle(style)
+        _uiState.value = _uiState.value.copy(
+            settings = preferences.settings.value,
+            statusNotice = "Core keys: ${style.label}"
+        )
     }
 
     fun onContextSuggestionTapped(chip: String) {

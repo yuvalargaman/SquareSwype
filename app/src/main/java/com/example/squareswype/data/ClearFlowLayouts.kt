@@ -33,7 +33,8 @@ data class ClearFlowGridSpec(
     val subtitle: String,
     val rowPatternLabel: String,
     val travelReductionLabel: String,
-    val rows: List<List<KeySpec>>
+    val rows: List<List<KeySpec>>,
+    val coreLetters: Set<Char>
 )
 
 /**
@@ -114,6 +115,7 @@ object ClearFlowLayouts {
         subtitle = "Exact 4-6-6-6-4 swipe-native orthogonal grid with bottom spacebar",
         rowPatternLabel = "4-6-6-6-4 (26 keys)",
         travelReductionLabel = "-32% swipe travel vs QWERTY",
+        coreLetters = setOf('o', 'h', 'e', 'r', 't', 'a', 's', 'i', 'n'),
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.15f),
@@ -170,6 +172,7 @@ object ClearFlowLayouts {
         subtitle = "Optimized 4-5-5-4-4 22-key grid with smart auto-Sofit & bottom spacebar",
         rowPatternLabel = "4-5-5-4-4 (22 keys)",
         travelReductionLabel = "-24% swipe travel vs SI-1452",
+        coreLetters = setOf('י', 'ו', 'ה', 'א', 'מ', 'ל', 'ר', 'ת', 'נ'),
         rows = listOf(
             listOf(
                 funcKey("punct_top", "?", KeyType.PUNCTUATION, weight = 1.05f, longPress = listOf("!", "׳", "״", "-")),
@@ -222,6 +225,7 @@ object ClearFlowLayouts {
         subtitle = "Optimized 5-7-6-7-5 30-key grid (includes ة & ى) with bottom spacebar",
         rowPatternLabel = "5-7-6-7-5 (30 keys)",
         travelReductionLabel = "-29% swipe travel vs Arabic-101",
+        coreLetters = setOf('ا', 'ل', 'ي', 'م', 'ن', 'ر', 'ت', 'ع', 'و'),
         rows = listOf(
             listOf(
                 funcKey("punct_top", "؟", KeyType.PUNCTUATION, weight = 1.05f, longPress = listOf("!", "،", "؛", "-")),
@@ -282,6 +286,7 @@ object ClearFlowLayouts {
         subtitle = "Optimized 4-6-6-6-4 grid for German bigrams with auto-umlaut (ä/ö/ü/ß) & long-press",
         rowPatternLabel = "4-6-6-6-4 (26 keys)",
         travelReductionLabel = "-26% swipe travel vs QWERTZ",
+        coreLetters = setOf('e', 'n', 'r', 'a', 's', 'i', 'd', 't', 'u'),
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.15f),
@@ -338,6 +343,7 @@ object ClearFlowLayouts {
         subtitle = "Optimized 5-7-6-7-6 Cyrillic grid (31 keys) with auto-ё/ъ restoration & long-press",
         rowPatternLabel = "5-7-6-7-6 (31 keys)",
         travelReductionLabel = "-27% swipe travel vs ЙЦУКЕН",
+        coreLetters = setOf('о', 'е', 'а', 'и', 'н', 'т', 'р', 'в', 'с'),
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.05f),
@@ -399,6 +405,7 @@ object ClearFlowLayouts {
         subtitle = "Optimized 4-6-6-6-4 grid for French bigrams with auto-accents (é/è/à/ç/œ) & long-press",
         rowPatternLabel = "4-6-6-6-4 (26 keys)",
         travelReductionLabel = "-28% swipe travel vs AZERTY",
+        coreLetters = setOf('e', 'a', 'i', 's', 'n', 'r', 't', 'o', 'l'),
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.15f),
@@ -455,6 +462,7 @@ object ClearFlowLayouts {
         subtitle = "Optimized 5-6-6-6-4 grid (27 keys incl. ñ) with auto-accents & ¿/¡ shortcuts",
         rowPatternLabel = "5-6-6-6-4 (27 keys)",
         travelReductionLabel = "-27% swipe travel vs QWERTY ES",
+        coreLetters = setOf('e', 'a', 'o', 's', 'r', 'n', 'i', 'd', 'l'),
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.05f),

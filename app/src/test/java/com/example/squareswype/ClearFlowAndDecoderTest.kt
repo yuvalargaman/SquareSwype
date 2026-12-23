@@ -504,6 +504,31 @@ class ClearFlowAndDecoderTest {
         )
     }
 
+    @Test
+    fun everyLanguageHas9ValidCoreAnchorLettersInLayout() {
+        KeyboardLanguage.entries.forEach { lang ->
+            val spec = ClearFlowLayouts.forLanguage(lang)
+            assertEquals("Expected 9 core letters for $lang", 9, spec.coreLetters.size)
+            val layoutChars = spec.rows.flatten()
+                .filter { it.type == KeyType.CHARACTER && it.label.length == 1 }
+                .map { it.label[0].lowercaseChar() }
+                .toSet()
+            assertTrue(
+                "All core letters for $lang must exist on its ClearFlow grid",
+                layoutChars.containsAll(spec.coreLetters)
+            )
+        }
+        // ClearFlow US core letters match exact 3x3 center block O H E / R T A / S I N
+        assertEquals(
+            setOf('o', 'h', 'e', 'r', 't', 'a', 's', 'i', 'n'),
+            ClearFlowLayouts.forLanguage(KeyboardLanguage.ENGLISH).coreLetters
+        )
+        // Highlight style round-trip serialization
+        com.example.squareswype.data.CoreKeyHighlightStyle.entries.forEach { style ->
+            assertEquals(style, com.example.squareswype.data.CoreKeyHighlightStyle.fromId(style.id))
+        }
+    }
+
     private fun buildSimulatedSwipe(
         language: KeyboardLanguage,
         keySequence: String,

@@ -2,6 +2,7 @@ package com.example.squareswype.ime
 
 import android.content.res.Configuration
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -90,6 +91,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -106,6 +108,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.squareswype.clipboard.ClipboardClip
 import com.example.squareswype.data.ClearFlowLayouts
+import com.example.squareswype.data.CoreKeyHighlightStyle
 import com.example.squareswype.data.InputFieldContext
 import com.example.squareswype.data.KeySpec
 import com.example.squareswype.data.KeyType
@@ -785,6 +788,13 @@ private fun ClearFlowKeyGrid(
             baseRows
         }
     }
+    val coreLetters = remember(uiState.language, uiState.layer) {
+        if (uiState.layer == KeyboardLayer.ALPHA) {
+            ClearFlowLayouts.forLanguage(uiState.language).coreLetters
+        } else {
+            emptySet()
+        }
+    }
 
     val currentUiState by rememberUpdatedState(uiState)
     val currentRows by rememberUpdatedState(rows)
@@ -1040,6 +1050,9 @@ private fun ClearFlowKeyGrid(
                     horizontalArrangement = Arrangement.spacedBy(if (isCompactWidth) 3.dp else 4.dp)
                 ) {
                     row.forEach { key ->
+                        val isCoreAnchor = key.type == KeyType.CHARACTER &&
+                            key.label.length == 1 &&
+                            key.label[0].lowercaseChar() in coreLetters
                         ClearFlowKeyCap(
                             key = key,
                             language = uiState.language,
@@ -1050,6 +1063,8 @@ private fun ClearFlowKeyGrid(
                             isErrorHighlight = isBackspaceSwiping && key.type == KeyType.BACKSPACE,
                             isCursorScrubbing = isSpacebarScrubbing && key.type == KeyType.SPACE,
                             spacebarCursorEnabled = uiState.settings.spacebarCursorControlEnabled,
+                            isCoreKey = isCoreAnchor,
+                            coreHighlightStyle = uiState.settings.coreKeyHighlightStyle,
                             modifier = Modifier
                                 .weight(key.weight)
                                 .fillMaxHeight()
@@ -1148,11 +1163,15 @@ private fun ClearFlowKeyCap(
     isErrorHighlight: Boolean = false,
     isCursorScrubbing: Boolean = false,
     spacebarCursorEnabled: Boolean = true,
+    isCoreKey: Boolean = false,
+    coreHighlightStyle: CoreKeyHighlightStyle = CoreKeyHighlightStyle.OFF,
     modifier: Modifier = Modifier
 ) {
     val isChar = key.type == KeyType.CHARACTER
     val isEnter = key.type == KeyType.ENTER
     val isShiftActive = key.type == KeyType.SHIFT && shiftState != ShiftState.OFF
+    val showCoreMark = isChar && isCoreKey && !isPressed && !isErrorHighlight &&
+        coreHighlightStyle != CoreKeyHighlightStyle.OFF
 
     val containerColor = when {
         isErrorHighlight -> palette.danger
@@ -1160,6 +1179,8 @@ private fun ClearFlowKeyCap(
         isPressed -> palette.accent
         isEnter -> palette.accentContainer
         isShiftActive -> palette.accentContainer
+        showCoreMark && coreHighlightStyle == CoreKeyHighlightStyle.TINTED ->
+            lerp(palette.keySurface, palette.accentContainer, 0.44f)
         isChar -> palette.keySurface
         key.type == KeyType.SPACE -> palette.spaceSurface
         else -> palette.funcKeySurface
@@ -1171,8 +1192,17 @@ private fun ClearFlowKeyCap(
         isPressed -> palette.onAccent
         isEnter -> palette.onAccentContainer
         isShiftActive -> palette.onAccentContainer
+        showCoreMark && coreHighlightStyle == CoreKeyHighlightStyle.DOT -> palette.accent
         isChar -> palette.keyText
         else -> palette.funcKeyText
+    }
+
+    val coreBorder = when {
+        showCoreMark && coreHighlightStyle == CoreKeyHighlightStyle.TINTED ->
+            BorderStroke(1.dp, palette.accent.copy(alpha = 0.50f))
+        showCoreMark && coreHighlightStyle == CoreKeyHighlightStyle.OUTLINE ->
+            BorderStroke(1.35.dp, palette.accent.copy(alpha = 0.72f))
+        else -> null
     }
 
     val displayLabel = if (isChar && language.hasCase && shiftState != ShiftState.OFF) {
@@ -1191,6 +1221,7 @@ private fun ClearFlowKeyCap(
         modifier = modifier,
         shape = RoundedCornerShape(if (isCompactWidth) 8.dp else 10.dp),
         color = containerColor,
+        border = coreBorder,
         shadowElevation = if (isChar) 1.dp else 0.dp
     ) {
         Box(modifier = Modifier.fillMaxSize()) {
@@ -1310,10 +1341,23 @@ private fun ClearFlowKeyCap(
                     },
                     fontWeight = when {
                         isNumpadDigit -> FontWeight.SemiBold
+                        showCoreMark -> FontWeight.SemiBold
                         isChar -> FontWeight.Medium
                         else -> FontWeight.SemiBold
                     },
                     color = contentColor
+                )
+            }
+
+            // Minimalist bottom home-row anchor dot in DOT highlight style
+            if (showCoreMark && coreHighlightStyle == CoreKeyHighlightStyle.DOT) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 3.dp)
+                        .size(4.dp)
+                        .clip(CircleShape)
+                        .background(palette.accent.copy(alpha = 0.85f))
                 )
             }
         }

@@ -97,6 +97,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.squareswype.data.ClearFlowLayouts
+import com.example.squareswype.data.CoreKeyHighlightStyle
 import com.example.squareswype.data.InputFieldContext
 import com.example.squareswype.data.KeySpec
 import com.example.squareswype.data.KeyType
@@ -759,6 +760,9 @@ fun SquareSwypeApp(
                         onSpacebarCursorControlChanged = { enabled ->
                             sandboxController.setSpacebarCursorControlEnabled(enabled)
                         },
+                        onCoreKeyHighlightStyleSelected = { style ->
+                            sandboxController.setCoreKeyHighlightStyle(style)
+                        },
                         onThemeSelected = { themeId ->
                             sandboxController.setTheme(themeId)
                         },
@@ -1005,13 +1009,18 @@ private fun LayoutsExplorerScreen(modifier: Modifier = Modifier) {
                         ) {
                             row.forEach { key ->
                                 val isChar = key.type == KeyType.CHARACTER
+                                val isCore = isChar && key.label.length == 1 &&
+                                    key.label[0].lowercaseChar() in spec.coreLetters
                                 Surface(
                                     modifier = Modifier
                                         .weight(key.weight)
                                         .height(38.dp),
                                     shape = RoundedCornerShape(8.dp),
-                                    color = if (isChar) MaterialTheme.colorScheme.surfaceContainerLowest
-                                    else MaterialTheme.colorScheme.surfaceContainerHighest
+                                    color = when {
+                                        isCore -> MaterialTheme.colorScheme.primaryContainer
+                                        isChar -> MaterialTheme.colorScheme.surfaceContainerLowest
+                                        else -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    }
                                 ) {
                                     Box(contentAlignment = Alignment.Center) {
                                         if (!key.hintLabel.isNullOrEmpty() && isChar) {
@@ -1021,13 +1030,18 @@ private fun LayoutsExplorerScreen(modifier: Modifier = Modifier) {
                                                     .align(Alignment.TopEnd)
                                                     .padding(top = 1.dp, end = 3.dp),
                                                 fontSize = 8.sp,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                                color = if (isCore) {
+                                                    MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                                                }
                                             )
                                         }
                                         Text(
                                             text = key.label,
                                             fontSize = if (isChar) 15.sp else 11.sp,
-                                            fontWeight = if (isChar) FontWeight.SemiBold else FontWeight.Normal
+                                            fontWeight = if (isCore) FontWeight.Bold else if (isChar) FontWeight.SemiBold else FontWeight.Normal,
+                                            color = if (isCore) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
                                         )
                                     }
                                 }
@@ -1309,6 +1323,7 @@ private fun SettingsAndVoiceScreen(
     onDetectInputFieldTypeChanged: (Boolean) -> Unit,
     onDetectInlineUrlEmailChanged: (Boolean) -> Unit,
     onSpacebarCursorControlChanged: (Boolean) -> Unit,
+    onCoreKeyHighlightStyleSelected: (CoreKeyHighlightStyle) -> Unit,
     onThemeSelected: (KeyboardThemeId) -> Unit,
     onFollowSystemDarkLightChanged: (Boolean) -> Unit,
     onDarkThemeSelected: (KeyboardThemeId) -> Unit,
@@ -1679,6 +1694,43 @@ private fun SettingsAndVoiceScreen(
                 SettingToggleRow("Detect Email, URL & Number fields", settings.detectInputFieldType, onDetectInputFieldTypeChanged)
                 SettingToggleRow("Detect emails & web addresses while typing", settings.detectInlineUrlEmail, onDetectInlineUrlEmailChanged)
                 SettingToggleRow("Swipe spacebar left/right to move cursor", settings.spacebarCursorControlEnabled, onSpacebarCursorControlChanged)
+
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Most-Used Core Key Markers (MessagEase / Thumb-Key Style)",
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "Highlights the 9 most frequent anchor letters in each language for faster spatial muscle memory.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    CoreKeyHighlightStyle.entries.forEach { style ->
+                        val isSelected = settings.coreKeyHighlightStyle == style
+                        if (isSelected) {
+                            Button(
+                                onClick = { onCoreKeyHighlightStyleSelected(style) },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                            ) {
+                                Text(style.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onCoreKeyHighlightStyleSelected(style) },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp)
+                            ) {
+                                Text(style.label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                            }
+                        }
+                    }
+                }
 
                 Spacer(modifier = Modifier.height(4.dp))
                 val paceLabel = when {
