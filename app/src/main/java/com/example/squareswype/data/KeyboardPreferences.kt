@@ -21,7 +21,6 @@ enum class OneHandedMode(val id: String, val label: String) {
 enum class CoreKeyHighlightStyle(val id: String, val label: String) {
     TINTED("tinted", "Tinted"),
     OUTLINE("outline", "Outline"),
-    DOT("dot", "Dot"),
     OFF("off", "Off");
 
     companion object {
@@ -46,6 +45,7 @@ data class KeyboardSettings(
     val detectInlineUrlEmail: Boolean = true,
     val spacebarCursorControlEnabled: Boolean = true,
     val coreKeyHighlightStyle: CoreKeyHighlightStyle = CoreKeyHighlightStyle.TINTED,
+    val frequencyHeatmapEnabled: Boolean = false,
     val oneHandedMode: OneHandedMode = OneHandedMode.OFF,
     val oneHandedWidthFraction: Float = 0.78f,
     val bottomLiftDp: Int = 0,
@@ -164,6 +164,11 @@ class KeyboardPreferences(context: Context) {
         _settings.value = _settings.value.copy(coreKeyHighlightStyle = style)
     }
 
+    fun setFrequencyHeatmapEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_FREQUENCY_HEATMAP, enabled).apply()
+        _settings.value = _settings.value.copy(frequencyHeatmapEnabled = enabled)
+    }
+
     fun setOneHandedMode(mode: OneHandedMode) {
         prefs.edit().putString(KEY_ONE_HANDED_MODE, mode.id).apply()
         if (mode != OneHandedMode.OFF) {
@@ -250,6 +255,7 @@ class KeyboardPreferences(context: Context) {
             coreKeyHighlightStyle = CoreKeyHighlightStyle.fromId(
                 prefs.getString(KEY_CORE_KEY_HIGHLIGHT, CoreKeyHighlightStyle.TINTED.id)
             ),
+            frequencyHeatmapEnabled = prefs.getBoolean(KEY_FREQUENCY_HEATMAP, false),
             oneHandedMode = OneHandedMode.fromId(prefs.getString(KEY_ONE_HANDED_MODE, OneHandedMode.OFF.id)),
             oneHandedWidthFraction = prefs.getFloat(KEY_ONE_HANDED_WIDTH, 0.78f).coerceIn(0.66f, 0.90f),
             bottomLiftDp = prefs.getInt(KEY_BOTTOM_LIFT_DP, 0).coerceIn(0, 36),
@@ -283,6 +289,7 @@ class KeyboardPreferences(context: Context) {
         private const val KEY_DETECT_INLINE_URL_EMAIL = "detect_inline_url_email"
         private const val KEY_SPACEBAR_CURSOR_CONTROL = "spacebar_cursor_control_enabled"
         private const val KEY_CORE_KEY_HIGHLIGHT = "core_key_highlight_style"
+        private const val KEY_FREQUENCY_HEATMAP = "frequency_heatmap_enabled"
         private const val KEY_ONE_HANDED_MODE = "one_handed_mode"
         private const val KEY_LAST_ONE_HANDED_SIDE = "last_one_handed_side"
         private const val KEY_ONE_HANDED_WIDTH = "one_handed_width"

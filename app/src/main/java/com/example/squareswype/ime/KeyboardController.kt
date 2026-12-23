@@ -5,6 +5,7 @@ import android.content.Intent
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.ExtractedTextRequest
 import android.view.inputmethod.InputConnection
 import com.example.squareswype.MainActivity
 import com.example.squareswype.clipboard.ClipboardClip
@@ -84,6 +85,7 @@ interface TextInputTarget {
     fun sendEnterOrAction()
     fun textBeforeCursor(length: Int): String
     fun moveCursor(direction: CursorDirection, extendSelection: Boolean = false)
+    fun clearSelection()
 }
 
 class InputConnectionTextTarget(
@@ -151,6 +153,17 @@ class InputConnectionTextTarget(
         ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, keyCode, 0, metaState))
         if (extendSelection) {
             ic.sendKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_SHIFT_LEFT, 0, 0))
+        }
+    }
+
+    override fun clearSelection() {
+        val ic = connectionProvider() ?: return
+        val extracted = ic.getExtractedText(ExtractedTextRequest(), 0)
+        if (extracted != null && extracted.selectionStart != extracted.selectionEnd) {
+            val end = maxOf(extracted.selectionStart, extracted.selectionEnd).coerceAtLeast(0)
+            ic.setSelection(end, end)
+        } else {
+            moveCursor(CursorDirection.RIGHT, extendSelection = false)
         }
     }
 }
@@ -432,6 +445,11 @@ class KeyboardController(
             settings = preferences.settings.value,
             statusNotice = "Core keys: ${style.label}"
         )
+    }
+
+    fun setFrequencyHeatmapEnabled(enabled: Boolean) {
+        preferences.setFrequencyHeatmapEnabled(enabled)
+        _uiState.value = _uiState.value.copy(settings = preferences.settings.value)
     }
 
     fun onContextSuggestionTapped(chip: String) {
@@ -724,6 +742,16 @@ class KeyboardController(
         commitComposingBuffer(applySofit = false)
         target.performContextMenuAction(android.R.id.selectAll)
         _uiState.value = _uiState.value.copy(statusNotice = "Selected all")
+    }
+
+    fun performSelectNone() {
+        triggerHaptic()
+        commitComposingBuffer(applySofit = false)
+        target.clearSelection()
+        _uiState.value = _uiState.value.copy(
+            cursorSelectMode = false,
+            statusNotice = "Selection cleared"
+        )
     }
 
     fun pasteClip(clip: ClipboardClip) {

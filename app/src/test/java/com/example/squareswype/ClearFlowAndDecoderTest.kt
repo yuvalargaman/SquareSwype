@@ -517,6 +517,13 @@ class ClearFlowAndDecoderTest {
                 "All core letters for $lang must exist on its ClearFlow grid",
                 layoutChars.containsAll(spec.coreLetters)
             )
+            // Every character key on the grid has a normalized usage frequency in (0, 1], with #1 = 1.0f
+            layoutChars.forEach { ch ->
+                val freq = spec.letterFrequencies[ch]
+                assertNotNull("Missing frequency weight for '$ch' in $lang", freq)
+                assertTrue("Frequency out of range for '$ch' in $lang", freq!! in 0.005f..1.0f)
+            }
+            assertEquals(1.0f, spec.letterFrequencies.values.maxOrNull() ?: 0f, 0.001f)
         }
         // ClearFlow US core letters match exact 3x3 center block O H E / R T A / S I N
         assertEquals(

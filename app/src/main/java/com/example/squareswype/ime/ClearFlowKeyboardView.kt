@@ -38,12 +38,14 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AlternateEmail
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentCut
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Deselect
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -127,6 +129,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.hypot
+import kotlin.math.sqrt
 
 private val KEYBOARD_GRID_HEIGHT = 286.dp
 private val TOOLBAR_HEIGHT = 40.dp
@@ -165,6 +168,7 @@ fun ClearFlowKeyboardRoot(
     onCut: () -> Unit,
     onPasteDirect: () -> Unit,
     onSelectAll: () -> Unit,
+    onSelectNone: () -> Unit = {},
     onPasteClip: (ClipboardClip) -> Unit,
     onTogglePinClip: (String) -> Unit,
     onDeleteClip: (String) -> Unit,
@@ -182,6 +186,7 @@ fun ClearFlowKeyboardRoot(
     val palette = keyboardPaletteFor(resolvedThemeId)
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val effectiveOneHanded = if (isLandscape) OneHandedMode.OFF else uiState.settings.oneHandedMode
+    var toolsExpanded by remember { mutableStateOf(false) }
     val animatedWidthFraction by animateFloatAsState(
         targetValue = if (effectiveOneHanded == OneHandedMode.OFF) 1f else uiState.settings.oneHandedWidthFraction,
         label = "oneHandedWidth"
@@ -233,28 +238,50 @@ fun ClearFlowKeyboardRoot(
                         clipCount = clips.size,
                         isVoiceListening = voiceState is VoiceUiState.Listening,
                         isOneHandedActive = effectiveOneHanded != OneHandedMode.OFF,
-                        onCandidateTapped = onCandidateTapped,
-                        onContextSuggestionTapped = onContextSuggestionTapped,
-                        onAddWordToDictionary = onAddWordToDictionary,
+                        toolsExpanded = toolsExpanded,
+                        onToggleToolsExpanded = { toolsExpanded = !toolsExpanded },
+                        onCandidateTapped = { word ->
+                            toolsExpanded = false
+                            onCandidateTapped(word)
+                        },
+                        onContextSuggestionTapped = { chip ->
+                            toolsExpanded = false
+                            onContextSuggestionTapped(chip)
+                        },
+                        onAddWordToDictionary = { word ->
+                            toolsExpanded = false
+                            onAddWordToDictionary(word)
+                        },
                         onUndoSwipeDelete = onUndoSwipeDelete,
+                        onSelectAll = onSelectAll,
+                        onSelectNone = onSelectNone,
                         onCopy = onCopy,
                         onCut = onCut,
                         onPasteDirect = onPasteDirect,
-                        onOpenSettings = onOpenKeyboardSettings,
+                        onOpenSettings = {
+                            toolsExpanded = false
+                            onOpenKeyboardSettings()
+                        },
                         onToggleCursor = {
+                            toolsExpanded = false
                             val next = if (uiState.panelMode == KeyboardPanelMode.CURSOR) {
                                 KeyboardPanelMode.KEYBOARD
                             } else KeyboardPanelMode.CURSOR
                             onSwitchPanel(next)
                         },
-                        onToggleOneHanded = onToggleOneHanded,
+                        onToggleOneHanded = {
+                            toolsExpanded = false
+                            onToggleOneHanded()
+                        },
                         onToggleClipboard = {
+                            toolsExpanded = false
                             val next = if (uiState.panelMode == KeyboardPanelMode.CLIPBOARD) {
                                 KeyboardPanelMode.KEYBOARD
                             } else KeyboardPanelMode.CLIPBOARD
                             onSwitchPanel(next)
                         },
                         onToggleVoice = {
+                            toolsExpanded = false
                             val next = if (uiState.panelMode == KeyboardPanelMode.VOICE) {
                                 KeyboardPanelMode.KEYBOARD
                             } else KeyboardPanelMode.VOICE
@@ -270,17 +297,27 @@ fun ClearFlowKeyboardRoot(
                             palette = palette,
                             isCompactWidth = effectiveOneHanded != OneHandedMode.OFF,
                             onKeyTap = { key ->
+                                toolsExpanded = false
                                 if (key.id == "abc") onSwitchToAlpha() else onKeyTap(key)
                             },
                             onBackspaceHoldTick = onBackspaceHoldTick,
                             onBeginBackspaceSwipe = onBeginBackspaceSwipe,
                             onUpdateBackspaceSwipeSteps = onUpdateBackspaceSwipeSteps,
                             onFinishBackspaceSwipe = onFinishBackspaceSwipe,
-                            onBeginSpacebarCursorScrub = onBeginSpacebarCursorScrub,
+                            onBeginSpacebarCursorScrub = {
+                                toolsExpanded = false
+                                onBeginSpacebarCursorScrub()
+                            },
                             onMoveSpacebarCursorStep = onMoveSpacebarCursorStep,
                             onFinishSpacebarCursorScrub = onFinishSpacebarCursorScrub,
-                            onLongPressVariant = onLongPressVariant,
-                            onSwipeFinished = onSwipeFinished,
+                            onLongPressVariant = { text ->
+                                toolsExpanded = false
+                                onLongPressVariant(text)
+                            },
+                            onSwipeFinished = { trace, centers ->
+                                toolsExpanded = false
+                                onSwipeFinished(trace, centers)
+                            },
                             onCycleLanguage = onCycleLanguage
                         )
 
@@ -296,6 +333,7 @@ fun ClearFlowKeyboardRoot(
                             onCut = onCut,
                             onPasteDirect = onPasteDirect,
                             onSelectAll = onSelectAll,
+                            onSelectNone = onSelectNone,
                             onBackToKeyboard = { onSwitchPanel(KeyboardPanelMode.KEYBOARD) }
                         )
 
@@ -320,6 +358,7 @@ fun ClearFlowKeyboardRoot(
                             onNavigate = onNavigateCursor,
                             onToggleSelect = onToggleCursorSelect,
                             onSelectAll = onSelectAll,
+                            onSelectNone = onSelectNone,
                             onCopy = onCopy,
                             onCut = onCut,
                             onPasteDirect = onPasteDirect,
@@ -435,10 +474,14 @@ private fun KeyboardTopToolbar(
     clipCount: Int,
     isVoiceListening: Boolean,
     isOneHandedActive: Boolean,
+    toolsExpanded: Boolean,
+    onToggleToolsExpanded: () -> Unit,
     onCandidateTapped: (String) -> Unit,
     onContextSuggestionTapped: (String) -> Unit,
     onAddWordToDictionary: (String) -> Unit,
     onUndoSwipeDelete: () -> Unit,
+    onSelectAll: () -> Unit,
+    onSelectNone: () -> Unit,
     onCopy: () -> Unit,
     onCut: () -> Unit,
     onPasteDirect: () -> Unit,
@@ -448,33 +491,34 @@ private fun KeyboardTopToolbar(
     onToggleClipboard: () -> Unit,
     onToggleVoice: () -> Unit
 ) {
-    val actionBtnSize = if (isOneHandedActive) 29.dp else 32.dp
+    val actionBtnSize = if (isOneHandedActive) 31.dp else 34.dp
+    val cursorActive = uiState.panelMode == KeyboardPanelMode.CURSOR
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(TOOLBAR_HEIGHT)
             .padding(horizontal = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Quick Settings shortcut on far left (always 1 tap away)
+        // Left: Expandable Tools drawer toggle (keeps the top bar clean & spacious!)
         Box(
             modifier = Modifier
                 .size(actionBtnSize)
-                .clip(RoundedCornerShape(9.dp))
-                .background(palette.funcKeySurface)
-                .clickable(onClick = onOpenSettings),
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (toolsExpanded || cursorActive) palette.accentContainer else palette.funcKeySurface)
+                .clickable(onClick = onToggleToolsExpanded),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.Default.Settings,
-                contentDescription = "Keyboard Settings",
-                modifier = Modifier.size(16.dp),
-                tint = palette.funcKeyText
+                imageVector = if (toolsExpanded) Icons.Default.Close else Icons.Default.Apps,
+                contentDescription = if (toolsExpanded) "Close Tools" else "Tools & Settings",
+                modifier = Modifier.size(17.dp),
+                tint = if (toolsExpanded || cursorActive) palette.onAccentContainer else palette.funcKeyText
             )
         }
 
-        // Main strip: Candidates, +Add word, Undo delete, brief status, or quick Copy/Cut/Paste
+        // Spacious Center Strip: Tools Menu, Candidates, Undo, Cursor Scrub, Email/URL Chips, or Quick Edit Bar
         Row(
             modifier = Modifier
                 .weight(1f)
@@ -483,6 +527,42 @@ private fun KeyboardTopToolbar(
             horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
         ) {
             when {
+                toolsExpanded -> {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        QuickToolChip(
+                            icon = Icons.Default.OpenWith,
+                            label = "Arrows",
+                            palette = palette,
+                            highlighted = cursorActive,
+                            onClick = onToggleCursor
+                        )
+                        QuickToolChip(
+                            icon = Icons.Default.ViewSidebar,
+                            label = "1-Hand",
+                            palette = palette,
+                            highlighted = isOneHandedActive,
+                            onClick = onToggleOneHanded
+                        )
+                        QuickToolChip(
+                            icon = Icons.Default.Settings,
+                            label = "Settings",
+                            palette = palette,
+                            onClick = onOpenSettings
+                        )
+                        QuickToolChip(Icons.Default.SelectAll, "All", palette, onClick = onSelectAll)
+                        QuickToolChip(Icons.Default.Deselect, "None", palette, onClick = onSelectNone)
+                        QuickToolChip(Icons.Default.ContentCopy, "Copy", palette, onClick = onCopy)
+                        QuickToolChip(Icons.Default.ContentCut, "Cut", palette, onClick = onCut)
+                        QuickToolChip(Icons.Default.ContentPaste, "Paste", palette, onClick = onPasteDirect)
+                    }
+                }
+
                 uiState.addableWord != null || uiState.candidates.isNotEmpty() -> {
                     uiState.addableWord?.let { newWord ->
                         Surface(
@@ -634,56 +714,28 @@ private fun KeyboardTopToolbar(
                 }
 
                 else -> {
-                    QuickToolChip(Icons.Default.ContentCopy, "Copy", palette, onCopy)
-                    if (!isOneHandedActive) {
-                        QuickToolChip(Icons.Default.ContentCut, "Cut", palette, onCut)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
+                    ) {
+                        QuickToolChip(Icons.Default.SelectAll, "All", palette, compact = true, onClick = onSelectAll)
+                        QuickToolChip(Icons.Default.Deselect, "None", palette, compact = true, onClick = onSelectNone)
+                        QuickToolChip(Icons.Default.ContentCopy, "Copy", palette, compact = true, onClick = onCopy)
+                        QuickToolChip(Icons.Default.ContentPaste, "Paste", palette, compact = true, onClick = onPasteDirect)
                     }
-                    QuickToolChip(Icons.Default.ContentPaste, "Paste", palette, onPasteDirect)
                 }
             }
         }
 
-        // Cursor Arrow Navigation Panel toggle
-        val cursorActive = uiState.panelMode == KeyboardPanelMode.CURSOR
-        Box(
-            modifier = Modifier
-                .size(actionBtnSize)
-                .clip(RoundedCornerShape(9.dp))
-                .background(if (cursorActive) palette.accentContainer else palette.funcKeySurface)
-                .clickable(onClick = onToggleCursor),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.OpenWith,
-                contentDescription = "Cursor Arrows",
-                modifier = Modifier.size(16.dp),
-                tint = if (cursorActive) palette.onAccentContainer else palette.funcKeyText
-            )
-        }
-
-        // One-Handed Mode quick toggle
-        Box(
-            modifier = Modifier
-                .size(actionBtnSize)
-                .clip(RoundedCornerShape(9.dp))
-                .background(if (isOneHandedActive) palette.accentContainer else palette.funcKeySurface)
-                .clickable(onClick = onToggleOneHanded),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Default.ViewSidebar,
-                contentDescription = "One-Handed Mode",
-                modifier = Modifier.size(16.dp),
-                tint = if (isOneHandedActive) palette.onAccentContainer else palette.funcKeyText
-            )
-        }
-
-        // Clipboard Drawer toggle
+        // Right: Only the 2 primary panels (Clipboard & Offline Voice) so the top bar stays uncluttered
         val clipActive = uiState.panelMode == KeyboardPanelMode.CLIPBOARD
         Box(
             modifier = Modifier
                 .size(actionBtnSize)
-                .clip(RoundedCornerShape(9.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .background(if (clipActive) palette.accentContainer else palette.funcKeySurface)
                 .clickable(onClick = onToggleClipboard),
             contentAlignment = Alignment.Center
@@ -691,7 +743,7 @@ private fun KeyboardTopToolbar(
             Icon(
                 imageVector = Icons.Default.ContentPaste,
                 contentDescription = "Clipboard",
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(17.dp),
                 tint = if (clipActive) palette.onAccentContainer else palette.funcKeyText
             )
             if (clipCount > 0 && !clipActive) {
@@ -706,12 +758,11 @@ private fun KeyboardTopToolbar(
             }
         }
 
-        // Offline Voice toggle
         val voiceActive = uiState.panelMode == KeyboardPanelMode.VOICE || isVoiceListening
         Box(
             modifier = Modifier
                 .size(actionBtnSize)
-                .clip(RoundedCornerShape(9.dp))
+                .clip(RoundedCornerShape(10.dp))
                 .background(if (voiceActive) palette.dangerContainer else palette.funcKeySurface)
                 .clickable(onClick = onToggleVoice),
             contentAlignment = Alignment.Center
@@ -719,7 +770,7 @@ private fun KeyboardTopToolbar(
             Icon(
                 imageVector = Icons.Default.Mic,
                 contentDescription = "Offline Voice",
-                modifier = Modifier.size(16.dp),
+                modifier = Modifier.size(17.dp),
                 tint = if (voiceActive) palette.onDangerContainer else palette.funcKeyText
             )
         }
@@ -731,27 +782,32 @@ private fun QuickToolChip(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     label: String,
     palette: KeyboardColorPalette,
+    highlighted: Boolean = false,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(palette.funcKeySurface)
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (highlighted) palette.accentContainer else palette.funcKeySurface)
             .clickable(onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 5.dp),
+            .padding(horizontal = if (compact) 6.dp else 8.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 3.dp else 4.dp)
     ) {
         Icon(
             imageVector = icon,
             contentDescription = label,
-            modifier = Modifier.size(13.dp),
-            tint = palette.funcKeyText
+            modifier = Modifier.size(if (compact) 12.dp else 13.dp),
+            tint = if (highlighted) palette.onAccentContainer else palette.funcKeyText
         )
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
-            color = palette.funcKeyText
+            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (highlighted) palette.onAccentContainer else palette.funcKeyText,
+            maxLines = 1,
+            softWrap = false
         )
     }
 }
@@ -793,6 +849,13 @@ private fun ClearFlowKeyGrid(
             ClearFlowLayouts.forLanguage(uiState.language).coreLetters
         } else {
             emptySet()
+        }
+    }
+    val letterFrequencies = remember(uiState.language, uiState.layer) {
+        if (uiState.layer == KeyboardLayer.ALPHA) {
+            ClearFlowLayouts.forLanguage(uiState.language).letterFrequencies
+        } else {
+            emptyMap()
         }
     }
 
@@ -1050,9 +1113,11 @@ private fun ClearFlowKeyGrid(
                     horizontalArrangement = Arrangement.spacedBy(if (isCompactWidth) 3.dp else 4.dp)
                 ) {
                     row.forEach { key ->
-                        val isCoreAnchor = key.type == KeyType.CHARACTER &&
-                            key.label.length == 1 &&
-                            key.label[0].lowercaseChar() in coreLetters
+                        val lowerChar = if (key.type == KeyType.CHARACTER && key.label.length == 1) {
+                            key.label[0].lowercaseChar()
+                        } else null
+                        val isCoreAnchor = lowerChar != null && lowerChar in coreLetters
+                        val freqWeight = if (lowerChar != null) letterFrequencies[lowerChar] ?: 0f else 0f
                         ClearFlowKeyCap(
                             key = key,
                             language = uiState.language,
@@ -1065,6 +1130,8 @@ private fun ClearFlowKeyGrid(
                             spacebarCursorEnabled = uiState.settings.spacebarCursorControlEnabled,
                             isCoreKey = isCoreAnchor,
                             coreHighlightStyle = uiState.settings.coreKeyHighlightStyle,
+                            frequencyHeatmapEnabled = uiState.settings.frequencyHeatmapEnabled,
+                            letterFrequency = freqWeight,
                             modifier = Modifier
                                 .weight(key.weight)
                                 .fillMaxHeight()
@@ -1165,6 +1232,8 @@ private fun ClearFlowKeyCap(
     spacebarCursorEnabled: Boolean = true,
     isCoreKey: Boolean = false,
     coreHighlightStyle: CoreKeyHighlightStyle = CoreKeyHighlightStyle.OFF,
+    frequencyHeatmapEnabled: Boolean = false,
+    letterFrequency: Float = 0f,
     modifier: Modifier = Modifier
 ) {
     val isChar = key.type == KeyType.CHARACTER
@@ -1172,6 +1241,14 @@ private fun ClearFlowKeyCap(
     val isShiftActive = key.type == KeyType.SHIFT && shiftState != ShiftState.OFF
     val showCoreMark = isChar && isCoreKey && !isPressed && !isErrorHighlight &&
         coreHighlightStyle != CoreKeyHighlightStyle.OFF
+    val showHeatmap = isChar && frequencyHeatmapEnabled && !isPressed && !isErrorHighlight && letterFrequency > 0.03f
+    val heatNorm = if (showHeatmap) {
+        ((sqrt(letterFrequency.coerceIn(0f, 1f)) - 0.14f) / 0.86f).coerceIn(0f, 1f)
+    } else 0f
+    val heatmapSurface = if (showHeatmap) {
+        val midTint = lerp(palette.keySurface, palette.accentContainer, heatNorm * 0.85f)
+        lerp(midTint, palette.accent, heatNorm * 0.28f)
+    } else palette.keySurface
 
     val containerColor = when {
         isErrorHighlight -> palette.danger
@@ -1179,8 +1256,14 @@ private fun ClearFlowKeyCap(
         isPressed -> palette.accent
         isEnter -> palette.accentContainer
         isShiftActive -> palette.accentContainer
-        showCoreMark && coreHighlightStyle == CoreKeyHighlightStyle.TINTED ->
-            lerp(palette.keySurface, palette.accentContainer, 0.44f)
+        showCoreMark && coreHighlightStyle == CoreKeyHighlightStyle.TINTED -> {
+            if (showHeatmap) {
+                lerp(heatmapSurface, palette.accentContainer, 0.35f)
+            } else {
+                lerp(palette.keySurface, palette.accentContainer, 0.44f)
+            }
+        }
+        showHeatmap -> heatmapSurface
         isChar -> palette.keySurface
         key.type == KeyType.SPACE -> palette.spaceSurface
         else -> palette.funcKeySurface
@@ -1192,7 +1275,6 @@ private fun ClearFlowKeyCap(
         isPressed -> palette.onAccent
         isEnter -> palette.onAccentContainer
         isShiftActive -> palette.onAccentContainer
-        showCoreMark && coreHighlightStyle == CoreKeyHighlightStyle.DOT -> palette.accent
         isChar -> palette.keyText
         else -> palette.funcKeyText
     }
@@ -1348,18 +1430,6 @@ private fun ClearFlowKeyCap(
                     color = contentColor
                 )
             }
-
-            // Minimalist bottom home-row anchor dot in DOT highlight style
-            if (showCoreMark && coreHighlightStyle == CoreKeyHighlightStyle.DOT) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = 3.dp)
-                        .size(4.dp)
-                        .clip(CircleShape)
-                        .background(palette.accent.copy(alpha = 0.85f))
-                )
-            }
         }
     }
 }
@@ -1377,6 +1447,7 @@ private fun ClipboardPanel(
     onCut: () -> Unit,
     onPasteDirect: () -> Unit,
     onSelectAll: () -> Unit,
+    onSelectNone: () -> Unit,
     onBackToKeyboard: () -> Unit
 ) {
     Column(
@@ -1391,8 +1462,8 @@ private fun ClipboardPanel(
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             ClipboardActionPill(Icons.Default.SelectAll, "All", palette, onSelectAll, Modifier.weight(1f))
+            ClipboardActionPill(Icons.Default.Deselect, "None", palette, onSelectNone, Modifier.weight(1f))
             ClipboardActionPill(Icons.Default.ContentCopy, "Copy", palette, onCopy, Modifier.weight(1f))
-            ClipboardActionPill(Icons.Default.ContentCut, "Cut", palette, onCut, Modifier.weight(1f))
             ClipboardActionPill(Icons.Default.ContentPaste, "Paste", palette, onPasteDirect, Modifier.weight(1f))
             IconButton(
                 onClick = onClearUnpinned,
@@ -1877,6 +1948,7 @@ private fun CursorNavigationPanel(
     onNavigate: (CursorDirection) -> Unit,
     onToggleSelect: () -> Unit,
     onSelectAll: () -> Unit,
+    onSelectNone: () -> Unit,
     onCopy: () -> Unit,
     onCut: () -> Unit,
     onPasteDirect: () -> Unit,
@@ -1934,33 +2006,46 @@ private fun CursorNavigationPanel(
                         color = palette.funcKeyText
                     )
                 }
-                Surface(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .clickable(onClick = onSelectAll),
-                    color = palette.funcKeySurface,
-                    shape = RoundedCornerShape(12.dp)
+                        .weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Box(contentAlignment = Alignment.Center) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.SelectAll,
-                                contentDescription = "Select All",
-                                modifier = Modifier.size(16.dp),
-                                tint = palette.funcKeyText
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onSelectAll),
+                        color = palette.funcKeySurface,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "All",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.funcKeyText
                             )
-                            if (!isCompactWidth) {
-                                Text(
-                                    text = "All",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = palette.funcKeyText
-                                )
-                            }
+                        }
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable(onClick = onSelectNone),
+                        color = palette.funcKeySurface,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text(
+                                text = "None",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = palette.funcKeyText
+                            )
                         }
                     }
                 }
@@ -2413,6 +2498,60 @@ private fun PreviewNumbersAndPunctuation() {
                 settings = KeyboardSettings(
                     followSystemDarkLight = false,
                     themeId = KeyboardThemeId.AMOLED
+                )
+            ),
+            clips = emptyList(),
+            sensitiveClipSkipped = false,
+            voiceState = VoiceUiState.Idle,
+            onKeyTap = {}, onLongPressVariant = {}, onSwipeFinished = { _, _ -> },
+            onCandidateTapped = {}, onSelectLanguage = {}, onCycleLanguage = {},
+            onSwitchPanel = {}, onSwitchToAlpha = {}, onCopy = {}, onCut = {},
+            onPasteDirect = {}, onSelectAll = {}, onPasteClip = {}, onTogglePinClip = {},
+            onDeleteClip = {}, onClearUnpinnedClips = {}, onStartVoice = {}, onStopVoice = {},
+            onVoiceDeleteWord = {}, onVoiceCommitText = {}, onVoiceEnter = {}, onOpenAppSettings = {}
+        )
+    }
+}
+
+@Preview(name = "Heatmap + Outline (Dark US)", showBackground = true, widthDp = 390)
+@Composable
+private fun PreviewHeatmapUs() {
+    SquareSwypeTheme(darkTheme = true, dynamicColor = false) {
+        ClearFlowKeyboardRoot(
+            uiState = KeyboardUiState(
+                language = KeyboardLanguage.ENGLISH,
+                settings = KeyboardSettings(
+                    followSystemDarkLight = false,
+                    themeId = KeyboardThemeId.MIDNIGHT,
+                    coreKeyHighlightStyle = CoreKeyHighlightStyle.OUTLINE,
+                    frequencyHeatmapEnabled = true
+                )
+            ),
+            clips = emptyList(),
+            sensitiveClipSkipped = false,
+            voiceState = VoiceUiState.Idle,
+            onKeyTap = {}, onLongPressVariant = {}, onSwipeFinished = { _, _ -> },
+            onCandidateTapped = {}, onSelectLanguage = {}, onCycleLanguage = {},
+            onSwitchPanel = {}, onSwitchToAlpha = {}, onCopy = {}, onCut = {},
+            onPasteDirect = {}, onSelectAll = {}, onPasteClip = {}, onTogglePinClip = {},
+            onDeleteClip = {}, onClearUnpinnedClips = {}, onStartVoice = {}, onStopVoice = {},
+            onVoiceDeleteWord = {}, onVoiceCommitText = {}, onVoiceEnter = {}, onOpenAppSettings = {}
+        )
+    }
+}
+
+@Preview(name = "Heatmap Only (Light HE)", showBackground = true, widthDp = 390)
+@Composable
+private fun PreviewHeatmapHeLight() {
+    SquareSwypeTheme(darkTheme = false, dynamicColor = false) {
+        ClearFlowKeyboardRoot(
+            uiState = KeyboardUiState(
+                language = KeyboardLanguage.HEBREW,
+                settings = KeyboardSettings(
+                    followSystemDarkLight = false,
+                    themeId = KeyboardThemeId.DAYLIGHT,
+                    coreKeyHighlightStyle = CoreKeyHighlightStyle.OFF,
+                    frequencyHeatmapEnabled = true
                 )
             ),
             clips = emptyList(),

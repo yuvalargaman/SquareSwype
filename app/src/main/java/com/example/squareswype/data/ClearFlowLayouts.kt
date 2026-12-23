@@ -34,7 +34,8 @@ data class ClearFlowGridSpec(
     val rowPatternLabel: String,
     val travelReductionLabel: String,
     val rows: List<List<KeySpec>>,
-    val coreLetters: Set<Char>
+    val coreLetters: Set<Char>,
+    val letterFrequencies: Map<Char, Float>
 )
 
 /**
@@ -116,6 +117,13 @@ object ClearFlowLayouts {
         rowPatternLabel = "4-6-6-6-4 (26 keys)",
         travelReductionLabel = "-32% swipe travel vs QWERTY",
         coreLetters = setOf('o', 'h', 'e', 'r', 't', 'a', 's', 'i', 'n'),
+        letterFrequencies = mapOf(
+            'e' to 1.00f, 't' to 0.72f, 'a' to 0.65f, 'o' to 0.60f, 'i' to 0.56f,
+            'n' to 0.54f, 's' to 0.50f, 'h' to 0.48f, 'r' to 0.47f, 'd' to 0.34f,
+            'l' to 0.32f, 'c' to 0.22f, 'u' to 0.22f, 'm' to 0.19f, 'w' to 0.19f,
+            'f' to 0.18f, 'g' to 0.16f, 'y' to 0.16f, 'p' to 0.15f, 'b' to 0.12f,
+            'v' to 0.08f, 'k' to 0.06f, 'j' to 0.02f, 'x' to 0.02f, 'q' to 0.01f, 'z' to 0.01f
+        ),
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.15f),
@@ -173,6 +181,13 @@ object ClearFlowLayouts {
         rowPatternLabel = "4-5-5-4-4 (22 keys)",
         travelReductionLabel = "-24% swipe travel vs SI-1452",
         coreLetters = setOf('י', 'ו', 'ה', 'א', 'מ', 'ל', 'ר', 'ת', 'נ'),
+        letterFrequencies = mapOf(
+            'י' to 1.00f, 'ו' to 0.93f, 'ה' to 0.79f, 'מ' to 0.74f, 'ל' to 0.67f,
+            'א' to 0.63f, 'ת' to 0.60f, 'ר' to 0.57f, 'נ' to 0.52f, 'ב' to 0.48f,
+            'ש' to 0.45f, 'כ' to 0.34f, 'ד' to 0.29f, 'ע' to 0.28f, 'ח' to 0.26f,
+            'פ' to 0.24f, 'ק' to 0.22f, 'ס' to 0.17f, 'ג' to 0.15f, 'צ' to 0.14f,
+            'ט' to 0.12f, 'ז' to 0.09f
+        ),
         rows = listOf(
             listOf(
                 funcKey("punct_top", "?", KeyType.PUNCTUATION, weight = 1.05f, longPress = listOf("!", "׳", "״", "-")),
@@ -226,6 +241,14 @@ object ClearFlowLayouts {
         rowPatternLabel = "5-7-6-7-5 (30 keys)",
         travelReductionLabel = "-29% swipe travel vs Arabic-101",
         coreLetters = setOf('ا', 'ل', 'ي', 'م', 'ن', 'ر', 'ت', 'ع', 'و'),
+        letterFrequencies = mapOf(
+            'ا' to 1.00f, 'ل' to 0.86f, 'ي' to 0.66f, 'م' to 0.58f, 'و' to 0.54f,
+            'ن' to 0.51f, 'ر' to 0.45f, 'ت' to 0.42f, 'ع' to 0.36f, 'ب' to 0.34f,
+            'د' to 0.29f, 'ف' to 0.27f, 'س' to 0.26f, 'ه' to 0.25f, 'ة' to 0.24f,
+            'ق' to 0.23f, 'ك' to 0.22f, 'ح' to 0.21f, 'ى' to 0.19f, 'ج' to 0.16f,
+            'ش' to 0.14f, 'ص' to 0.13f, 'خ' to 0.12f, 'ط' to 0.10f, 'ض' to 0.09f,
+            'ث' to 0.08f, 'ذ' to 0.07f, 'غ' to 0.07f, 'ز' to 0.06f, 'ظ' to 0.04f
+        ),
         rows = listOf(
             listOf(
                 funcKey("punct_top", "؟", KeyType.PUNCTUATION, weight = 1.05f, longPress = listOf("!", "،", "؛", "-")),
@@ -287,6 +310,13 @@ object ClearFlowLayouts {
         rowPatternLabel = "4-6-6-6-4 (26 keys)",
         travelReductionLabel = "-26% swipe travel vs QWERTZ",
         coreLetters = setOf('e', 'n', 'r', 'a', 's', 'i', 'd', 't', 'u'),
+        letterFrequencies = mapOf(
+            'e' to 1.00f, 'n' to 0.58f, 'i' to 0.46f, 's' to 0.43f, 'r' to 0.42f,
+            'a' to 0.40f, 't' to 0.37f, 'd' to 0.30f, 'h' to 0.28f, 'u' to 0.26f,
+            'l' to 0.21f, 'c' to 0.18f, 'g' to 0.18f, 'm' to 0.15f, 'o' to 0.15f,
+            'b' to 0.11f, 'w' to 0.11f, 'f' to 0.10f, 'k' to 0.08f, 'z' to 0.07f,
+            'p' to 0.05f, 'v' to 0.04f, 'j' to 0.02f, 'y' to 0.01f, 'x' to 0.01f, 'q' to 0.01f
+        ),
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.15f),
@@ -344,6 +374,14 @@ object ClearFlowLayouts {
         rowPatternLabel = "5-7-6-7-6 (31 keys)",
         travelReductionLabel = "-27% swipe travel vs ЙЦУКЕН",
         coreLetters = setOf('о', 'е', 'а', 'и', 'н', 'т', 'р', 'в', 'с'),
+        letterFrequencies = mapOf(
+            'о' to 1.00f, 'е' to 0.77f, 'а' to 0.73f, 'и' to 0.67f, 'н' to 0.61f,
+            'т' to 0.57f, 'с' to 0.50f, 'р' to 0.43f, 'в' to 0.41f, 'л' to 0.40f,
+            'к' to 0.32f, 'м' to 0.29f, 'д' to 0.27f, 'п' to 0.26f, 'у' to 0.24f,
+            'я' to 0.18f, 'ы' to 0.17f, 'ь' to 0.16f, 'г' to 0.15f, 'з' to 0.15f,
+            'б' to 0.14f, 'ч' to 0.13f, 'й' to 0.11f, 'х' to 0.09f, 'ж' to 0.09f,
+            'ш' to 0.07f, 'ю' to 0.06f, 'ц' to 0.04f, 'щ' to 0.03f, 'э' to 0.03f, 'ф' to 0.02f
+        ),
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.05f),
@@ -406,6 +444,13 @@ object ClearFlowLayouts {
         rowPatternLabel = "4-6-6-6-4 (26 keys)",
         travelReductionLabel = "-28% swipe travel vs AZERTY",
         coreLetters = setOf('e', 'a', 'i', 's', 'n', 'r', 't', 'o', 'l'),
+        letterFrequencies = mapOf(
+            'e' to 1.00f, 'a' to 0.54f, 's' to 0.54f, 'i' to 0.51f, 't' to 0.49f,
+            'n' to 0.48f, 'r' to 0.45f, 'u' to 0.43f, 'l' to 0.37f, 'o' to 0.36f,
+            'd' to 0.25f, 'c' to 0.22f, 'm' to 0.20f, 'p' to 0.20f, 'v' to 0.12f,
+            'q' to 0.09f, 'f' to 0.08f, 'b' to 0.07f, 'g' to 0.07f, 'h' to 0.06f,
+            'j' to 0.04f, 'x' to 0.03f, 'y' to 0.02f, 'z' to 0.02f, 'w' to 0.01f, 'k' to 0.01f
+        ),
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.15f),
@@ -463,6 +508,14 @@ object ClearFlowLayouts {
         rowPatternLabel = "5-6-6-6-4 (27 keys)",
         travelReductionLabel = "-27% swipe travel vs QWERTY ES",
         coreLetters = setOf('e', 'a', 'o', 's', 'r', 'n', 'i', 'd', 'l'),
+        letterFrequencies = mapOf(
+            'e' to 1.00f, 'a' to 0.92f, 'o' to 0.64f, 's' to 0.58f, 'r' to 0.50f,
+            'n' to 0.49f, 'i' to 0.46f, 'd' to 0.43f, 'l' to 0.37f, 'c' to 0.34f,
+            't' to 0.34f, 'u' to 0.29f, 'm' to 0.23f, 'p' to 0.18f, 'b' to 0.11f,
+            'g' to 0.09f, 'v' to 0.07f, 'y' to 0.07f, 'q' to 0.06f, 'h' to 0.05f,
+            'f' to 0.05f, 'z' to 0.04f, 'j' to 0.03f, 'ñ' to 0.03f, 'x' to 0.02f,
+            'k' to 0.01f, 'w' to 0.01f
+        ),
         rows = listOf(
             listOf(
                 funcKey("shift", "⇧", KeyType.SHIFT, weight = 1.05f),

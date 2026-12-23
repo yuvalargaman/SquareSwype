@@ -312,6 +312,13 @@ private class SandboxTextTarget(
         val newRange = if (extendSelection) TextRange(anchor, nextActive) else TextRange(nextActive)
         setValue(current.copy(selection = newRange))
     }
+
+    override fun clearSelection() {
+        val current = getValue()
+        val end = current.selection.max.coerceIn(0, current.text.length)
+        composingRange = null
+        setValue(current.copy(selection = TextRange(end)))
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -657,6 +664,7 @@ fun SquareSwypeApp(
                             onCut = sandboxController::performClipboardCut,
                             onPasteDirect = sandboxController::performClipboardPasteDirect,
                             onSelectAll = sandboxController::performSelectAll,
+                            onSelectNone = sandboxController::performSelectNone,
                             onPasteClip = sandboxController::pasteClip,
                             onTogglePinClip = sandboxController.clipboard::togglePin,
                             onDeleteClip = sandboxController.clipboard::deleteClip,
@@ -762,6 +770,9 @@ fun SquareSwypeApp(
                         },
                         onCoreKeyHighlightStyleSelected = { style ->
                             sandboxController.setCoreKeyHighlightStyle(style)
+                        },
+                        onFrequencyHeatmapChanged = { enabled ->
+                            sandboxController.setFrequencyHeatmapEnabled(enabled)
                         },
                         onThemeSelected = { themeId ->
                             sandboxController.setTheme(themeId)
@@ -1324,6 +1335,7 @@ private fun SettingsAndVoiceScreen(
     onDetectInlineUrlEmailChanged: (Boolean) -> Unit,
     onSpacebarCursorControlChanged: (Boolean) -> Unit,
     onCoreKeyHighlightStyleSelected: (CoreKeyHighlightStyle) -> Unit,
+    onFrequencyHeatmapChanged: (Boolean) -> Unit,
     onThemeSelected: (KeyboardThemeId) -> Unit,
     onFollowSystemDarkLightChanged: (Boolean) -> Unit,
     onDarkThemeSelected: (KeyboardThemeId) -> Unit,
@@ -1731,6 +1743,11 @@ private fun SettingsAndVoiceScreen(
                         }
                     }
                 }
+                SettingToggleRow(
+                    label = "Shade all letters by usage frequency (heatmap)",
+                    checked = settings.frequencyHeatmapEnabled,
+                    onCheckedChange = onFrequencyHeatmapChanged
+                )
 
                 Spacer(modifier = Modifier.height(4.dp))
                 val paceLabel = when {
