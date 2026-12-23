@@ -81,6 +81,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,7 +110,11 @@ import com.example.squareswype.ime.KeyboardController
 import com.example.squareswype.ime.TextInputTarget
 import com.example.squareswype.ui.theme.KeyboardThemeId
 import com.example.squareswype.ui.theme.SquareSwypeTheme
+import com.example.squareswype.voice.HebrewZipformerHolder
 import com.example.squareswype.voice.LocalWhisperModelSlot
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import com.example.squareswype.voice.OfflineVoiceDiagnostics
 
 class MainActivity : ComponentActivity() {
@@ -359,6 +364,8 @@ fun SquareSwypeApp(
 
     val whisperSlot = remember { LocalWhisperModelSlot(context) }
     var whisperStatusMessage by remember { mutableStateOf(whisperSlot.statusSummary()) }
+    var modelImporting by remember { mutableStateOf(false) }
+    val uiScope = rememberCoroutineScope()
     var personalDictVersion by remember { mutableIntStateOf(0) }
     var personalDictCount by remember { mutableIntStateOf(sandboxController.dictionary.personalWordCount()) }
 
@@ -381,15 +388,20 @@ fun SquareSwypeApp(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty()) {
-            var imported = 0
-            uris.forEach { uri ->
-                val name = queryDisplayName(context, uri)
-                if (whisperSlot.importLocalFile(context, uri, name)) {
-                    imported++
+            modelImporting = true
+            whisperStatusMessage = "Copying ${uris.size} file(s)…"
+            uiScope.launch {
+                // Model files are tens of MB: copy off the main thread.
+                val imported = withContext(Dispatchers.IO) {
+                    uris.count { uri ->
+                        whisperSlot.importLocalFile(context, uri, queryDisplayName(context, uri))
+                    }
                 }
+                HebrewZipformerHolder.invalidate()
+                whisperStatusMessage = "Imported $imported file(s). ${whisperSlot.statusSummary()}"
+                modelImporting = false
+                sandboxController.voiceEngine.refreshDiagnostics()
             }
-            whisperStatusMessage = "Imported $imported file(s). ${whisperSlot.statusSummary()}"
-            sandboxController.voiceEngine.refreshDiagnostics()
         }
     }
 
@@ -735,6 +747,7 @@ fun SquareSwypeApp(
                         settings = settings,
                         diagnostics = voiceDiagnostics,
                         whisperStatusMessage = whisperStatusMessage,
+                        modelImporting = modelImporting,
                         clipCount = clips.size,
                         personalDictCount = personalDictCount,
                         onHapticsChanged = { sandboxController.preferences.setHapticsEnabled(it) },
@@ -816,6 +829,8 @@ fun SquareSwypeApp(
                             modelImportLauncher.launch(arrayOf("*/*"))
                         },
                         onClearWhisperFiles = {
+                            sandboxController.voiceEngine.cancel()
+                            HebrewZipformerHolder.invalidate()
                             whisperSlot.clearImportedModels()
                             whisperStatusMessage = whisperSlot.statusSummary()
                             sandboxController.voiceEngine.refreshDiagnostics()
@@ -1321,6 +1336,7 @@ private fun SettingsAndVoiceScreen(
     settings: com.example.squareswype.data.KeyboardSettings,
     diagnostics: OfflineVoiceDiagnostics,
     whisperStatusMessage: String,
+    modelImporting: Boolean,
     clipCount: Int,
     personalDictCount: Int,
     onHapticsChanged: (Boolean) -> Unit,
@@ -1664,7 +1680,7 @@ private fun SettingsAndVoiceScreen(
                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
 
                 Text(
-                    text = "Local Whisper ONNX Slot (Optional Zero-Google Engine)",
+                    text = "Local ONNX Slot (Whisper / ivrit.ai Hebrew Zipformer)",
                     style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -1674,13 +1690,13 @@ private fun SettingsAndVoiceScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = onImportWhisperFiles) {
+                    FilledTonalButton(onClick = onImportWhisperFiles, enabled = !modelImporting) {
                         Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Import ONNX Files")
+                        Text(if (modelImporting) "Importing…" else "Import ONNX Files")
                     }
                     if (diagnostics.localWhisperModelReady) {
-                        OutlinedButton(onClick = onClearWhisperFiles) {
+                        OutlinedButton(onClick = onClearWhisperFiles, enabled = !modelImporting) {
                             Text("Remove")
                         }
                     }

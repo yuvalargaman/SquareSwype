@@ -7,6 +7,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.RecognitionListener
 import android.speech.RecognitionSupport
 import android.speech.RecognitionSupportCallback
@@ -43,51 +45,72 @@ data class OfflineVoiceDiagnostics(
     val micPermissionGranted: Boolean,
     val supportedLocales: Set<String>,
     val localWhisperModelReady: Boolean,
-    val localWhisperSummary: String
+    val localWhisperSummary: String,
+    val hebrewZipformerReady: Boolean = false
 )
 
 /**
- * Manages the offline local Whisper ONNX model slot in app-private storage (zero network calls).
- * Users can import encoder/decoder .onnx + tokens.txt directly from local device storage.
+ * Manages the offline local ONNX model slot in app-private storage (zero network calls).
+ * Users import model files directly from local device storage:
+ * - encoder*.onnx + decoder*.onnx + tokens*.txt: a Whisper bundle (slot only, not run yet).
+ * - plus joiner*.onnx: a sherpa-onnx streaming transducer, e.g. the ivrit.ai Hebrew Zipformer,
+ *   which Hebrew dictation then runs on (see [HebrewZipformerSession]).
  */
 class LocalWhisperModelSlot(context: Context) {
     private val modelDir = File(context.applicationContext.filesDir, "voice_models/whisper")
 
     fun modelDirectory(): File = modelDir
 
-    fun isModelReady(): Boolean {
-        if (!modelDir.exists()) return false
-        val files = modelDir.listFiles().orEmpty()
-        val hasEncoder = files.any { it.name.contains("encoder", ignoreCase = true) && it.name.endsWith(".onnx") }
-        val hasDecoder = files.any { it.name.contains("decoder", ignoreCase = true) && it.name.endsWith(".onnx") }
-        val hasTokens = files.any { it.name.contains("tokens", ignoreCase = true) && it.name.endsWith(".txt") }
-        return hasEncoder && hasDecoder && hasTokens
+    private fun files(): List<File> = modelDir.listFiles().orEmpty()
+        .filter { it.isFile && it.length() > 0 }
+
+    private fun newest(role: String): File? = files()
+        .filter { roleOf(it.name) == role }
+        .maxByOrNull { it.lastModified() }
+
+    fun isModelReady(): Boolean =
+        newest(ROLE_ENCODER) != null && newest(ROLE_DECODER) != null && newest(ROLE_TOKENS) != null
+
+    /** All four transducer files present: Hebrew dictation can run on sherpa-onnx. */
+    fun zipformerFiles(): ZipformerFiles? {
+        return ZipformerFiles(
+            encoder = newest(ROLE_ENCODER) ?: return null,
+            decoder = newest(ROLE_DECODER) ?: return null,
+            joiner = newest(ROLE_JOINER) ?: return null,
+            tokens = newest(ROLE_TOKENS) ?: return null,
+        )
     }
 
     fun statusSummary(): String {
-        val files = modelDir.listFiles().orEmpty()
+        val files = files()
         if (files.isEmpty()) {
-            return "No local Whisper ONNX files imported yet (optional slot for offline EN/HE/AR)."
+            return "No local ONNX files imported yet. For offline Hebrew, import the ivrit.ai Zipformer: encoder, decoder, joiner .onnx + tokens.txt."
         }
         val totalMb = files.sumOf { it.length() } / (1024.0 * 1024.0)
-        return if (isModelReady()) {
-            String.format("Local Whisper ONNX bundle ready (%.1f MB, %d files)", totalMb, files.size)
-        } else {
-            "Partial bundle (${files.size} files imported — needs encoder*.onnx, decoder*.onnx, tokens.txt)"
+        return when {
+            zipformerFiles() != null ->
+                String.format("ivrit.ai Zipformer ready (%.1f MB). Hebrew dictation runs on it, fully offline.", totalMb)
+            isModelReady() ->
+                String.format("Local Whisper ONNX bundle imported (%.1f MB, %d files). Add joiner*.onnx for a Zipformer model.", totalMb, files.size)
+            else ->
+                "Partial bundle (${files.size} files imported — needs encoder*.onnx, decoder*.onnx, tokens.txt, and joiner*.onnx for Zipformer)"
         }
     }
 
+    /** Copies one picked file into the slot under its own name. Slow for big files: call off the main thread. */
     fun importLocalFile(context: Context, uri: Uri, displayName: String): Boolean {
         return try {
             modelDir.mkdirs()
             val safeName = displayName.substringAfterLast('/').ifBlank { "model_file.bin" }
             val dest = File(modelDir, safeName)
+            val tmp = File(modelDir, "$safeName.part")
             context.contentResolver.openInputStream(uri)?.use { input ->
-                dest.outputStream().use { output ->
-                    input.copyTo(output)
+                tmp.outputStream().use { output ->
+                    input.copyTo(output, 1 shl 16)
                 }
             } ?: return false
-            true
+            dest.delete()
+            tmp.renameTo(dest).also { if (!it) tmp.delete() }
         } catch (_: Exception) {
             false
         }
@@ -96,16 +119,39 @@ class LocalWhisperModelSlot(context: Context) {
     fun clearImportedModels() {
         modelDir.deleteRecursively()
     }
+
+    companion object {
+        const val ROLE_ENCODER = "encoder"
+        const val ROLE_DECODER = "decoder"
+        const val ROLE_JOINER = "joiner"
+        const val ROLE_TOKENS = "tokens"
+
+        /** Which model part a file is, by name (e.g. `encoder.int8.onnx`, `tokens (1).txt`), or null. */
+        fun roleOf(fileName: String): String? {
+            val name = fileName.substringAfterLast('/').lowercase()
+            return when {
+                name.endsWith(".txt") && name.contains("tokens") -> ROLE_TOKENS
+                !name.endsWith(".onnx") -> null // also skips half-finished downloads (.crdownload, .part)
+                name.contains("encoder") -> ROLE_ENCODER
+                name.contains("decoder") -> ROLE_DECODER
+                name.contains("joiner") -> ROLE_JOINER
+                else -> null
+            }
+        }
+    }
 }
 
 /**
  * Strictly 100% offline on-device voice recognition engine.
- * Uses Android's SpeechRecognizer.createOnDeviceSpeechRecognizer (API 33+) with ZERO cloud fallback,
+ * Hebrew: ivrit.ai streaming Zipformer via sherpa-onnx when its files are imported (any API level, no Google).
+ * Otherwise: Android's SpeechRecognizer.createOnDeviceSpeechRecognizer (API 33+) with ZERO cloud fallback,
  * plus diagnostics & pluggable LocalWhisperModelSlot integration.
  */
 class OfflineVoiceEngine(private val context: Context) {
     private val appContext = context.applicationContext
     private val whisperSlot = LocalWhisperModelSlot(appContext)
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var zipformerSession: HebrewZipformerSession? = null
     private val executor = Executors.newSingleThreadExecutor()
 
     private val _state = MutableStateFlow<VoiceUiState>(VoiceUiState.Idle)
@@ -180,10 +226,21 @@ class OfflineVoiceEngine(private val context: Context) {
             return
         }
 
+        val zipformer = if (language == KeyboardLanguage.HEBREW) whisperSlot.zipformerFiles() else null
+        if (zipformer != null) {
+            stopInternal()
+            startZipformer(language, zipformer)
+            return
+        }
+
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             _state.value = VoiceUiState.Unavailable(
                 title = "Android 13+ Needed for System On-Device ASR",
-                detail = "SquareSwype refuses cloud speech fallback. Import a local Whisper ONNX bundle in Settings for offline voice on Android 8–12."
+                detail = if (language == KeyboardLanguage.HEBREW) {
+                    "SquareSwype refuses cloud speech fallback. Import the ivrit.ai Zipformer (encoder, decoder, joiner, tokens) in SquareSwype Settings for offline Hebrew voice on any Android version."
+                } else {
+                    "SquareSwype refuses cloud speech fallback. Import a local Whisper ONNX bundle in Settings for offline voice on Android 8–12."
+                }
             )
             return
         }
@@ -295,7 +352,63 @@ class OfflineVoiceEngine(private val context: Context) {
         }
     }
 
+    private fun startZipformer(language: KeyboardLanguage, files: ZipformerFiles) {
+        val label = "100% Offline • ivrit.ai Zipformer (sherpa-onnx)"
+        _state.value = VoiceUiState.Listening(
+            language = language,
+            partialText = "Loading Hebrew model…",
+            rmsNormalized = 0.1f,
+            engineLabel = label
+        )
+        lateinit var session: HebrewZipformerSession
+        fun onMain(block: () -> Unit) = mainHandler.post {
+            if (zipformerSession === session) block()
+        }
+        session = HebrewZipformerSession(
+            files = files,
+            onReady = {
+                onMain {
+                    val cur = _state.value
+                    if (cur is VoiceUiState.Listening) _state.value = cur.copy(partialText = "")
+                }
+            },
+            onPartial = { text ->
+                onMain {
+                    val cur = _state.value
+                    if (cur is VoiceUiState.Listening) _state.value = cur.copy(partialText = text)
+                    if (text.isNotEmpty()) onPartialTextCallback?.invoke(text)
+                }
+            },
+            onSegment = { text -> onMain { onFinalTextCallback?.invoke(text) } },
+            onRms = { rms ->
+                onMain {
+                    val cur = _state.value
+                    if (cur is VoiceUiState.Listening) {
+                        _state.value = cur.copy(rmsNormalized = (rms * 8f).coerceIn(0.08f, 1f))
+                    }
+                }
+            },
+            onError = { msg -> onMain { _state.value = VoiceUiState.Error(msg) } },
+            onFinished = {
+                onMain {
+                    zipformerSession = null
+                    if (_state.value is VoiceUiState.Listening) _state.value = VoiceUiState.Idle
+                }
+            }
+        )
+        zipformerSession = session
+        session.start()
+    }
+
     fun stopListening() {
+        zipformerSession?.let { session ->
+            session.stop()
+            val cur = _state.value
+            if (cur is VoiceUiState.Listening) {
+                _state.value = cur.copy(partialText = "…")
+            }
+            return
+        }
         try {
             recognizer?.stopListening()
         } catch (_: Exception) {
@@ -310,10 +423,13 @@ class OfflineVoiceEngine(private val context: Context) {
 
     fun release() {
         stopInternal()
+        HebrewZipformerHolder.invalidate()
         executor.shutdownNow()
     }
 
     private fun stopInternal() {
+        zipformerSession?.cancel()
+        zipformerSession = null
         try {
             recognizer?.cancel()
             recognizer?.destroy()
@@ -332,7 +448,8 @@ class OfflineVoiceEngine(private val context: Context) {
             micPermissionGranted = hasMicPermission(),
             supportedLocales = locales,
             localWhisperModelReady = whisperSlot.isModelReady(),
-            localWhisperSummary = whisperSlot.statusSummary()
+            localWhisperSummary = whisperSlot.statusSummary(),
+            hebrewZipformerReady = whisperSlot.zipformerFiles() != null
         )
     }
 }

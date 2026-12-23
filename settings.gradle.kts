@@ -16,6 +16,10 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // sherpa-onnx (on-device Hebrew speech recognition) is published as an AAR on JitPack only.
+        maven("https://jitpack.io") {
+            content { includeGroup("com.github.k2-fsa") }
+        }
     }
 }
 

@@ -10,3 +10,6 @@
 #-keepclassmembers class fqcn.of.javascript.interface.for.webview {
 #   public *;
 #}
+
+# sherpa-onnx: native code reads config fields and calls methods by name over JNI.
+-keep class com.k2fsa.sherpa.onnx.** { *; }

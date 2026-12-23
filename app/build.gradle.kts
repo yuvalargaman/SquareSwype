@@ -52,6 +52,9 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
+    // sherpa-onnx Android AAR: Kotlin API + JNI libs (arm64-v8a, armeabi-v7a, x86, x86_64).
+    // "@aar" fetches only the Android artifact, not the desktop JVM jars published under the same coordinate.
+    implementation("com.github.k2-fsa:sherpa-onnx:${libs.versions.sherpaOnnx.get()}@aar")
     testImplementation(libs.junit)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)

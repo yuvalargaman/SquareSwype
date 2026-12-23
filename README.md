@@ -44,7 +44,8 @@ Use **Settings → Active Languages** to toggle which languages cycle when tappi
 
 ### 5. Mandatory Local Clipboard & Strictly Offline Voice
 - **Local Clipboard Manager**: Inline keyboard drawer with history, **Pin/Unpin**, one-tap **Paste**, **Select All / Copy / Cut / Paste** quick actions, and Android `EXTRA_IS_SENSITIVE` protection so passwords and OTPs are never saved.
-- **Strictly Offline Voice Dictation**: Inline waveform overlay powered exclusively by Android's `SpeechRecognizer.createOnDeviceSpeechRecognizer()` (API 33+, zero cloud fallback), plus a local **Whisper ONNX** model import slot in **Settings**.
+- **Strictly Offline Voice Dictation**: Inline waveform overlay powered exclusively by Android's `SpeechRecognizer.createOnDeviceSpeechRecognizer()` (API 33+, zero cloud fallback), plus a local **ONNX** model import slot in **Settings**.
+- **Offline Hebrew dictation on any Android version (nightly)**: import the [ivrit.ai streaming Zipformer](https://huggingface.co/ivrit-ai/zipformer2-66m-streaming-he) (`sherpa-onnx/` folder: `encoder.int8.onnx`, `decoder.int8.onnx`, `joiner.int8.onnx`, `tokens.txt`, ~70 MB) through **Settings → Local ONNX Slot → Import ONNX Files**. Hebrew dictation then streams the mic through [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) on the phone and commits each phrase as you pause. The app still has no `INTERNET` permission: download the files with your browser, then import them.
 
 ---
 
@@ -99,7 +100,8 @@ app/src/main/
     ├── clipboard/
     │   └── LocalClipboardManager.kt
     ├── voice/
-    │   └── OfflineVoiceEngine.kt # Strict on-device ASR + local Whisper ONNX slot
+    │   ├── OfflineVoiceEngine.kt # Strict on-device ASR + local ONNX slot
+    │   └── HebrewZipformerEngine.kt # sherpa-onnx streaming Hebrew ASR (ivrit.ai Zipformer)
     ├── ime/
     │   ├── SquareSwypeImeService.kt
     │   ├── KeyboardController.kt
